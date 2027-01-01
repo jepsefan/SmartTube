@@ -76,8 +76,8 @@ jobs:
               exit 1
             fi
             printf '%s\n' "$report"
-            actual=$(printf '%s\n' "$report" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}' | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
-            if [[ "$actual" != "$expected" ]]; then
+            actual=$(printf '%s\n' "$report" | awk '/^[[:space:]]*(Signer #[0-9]+|V[0-9]+([.][0-9]+)? Signer): certificate SHA-256 digest:/ {print $NF}' | sort -u | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
+            if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$actual" != "$expected" ]]; then
               echo "::error::Signing certificate mismatch (expected $expected, actual ${actual:-not found})"
               exit 1
             fi
