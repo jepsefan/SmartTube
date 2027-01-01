@@ -128,7 +128,8 @@ public final class HistoryImportServer implements Closeable {
             lastActivity = SystemClock.elapsedRealtime();
             listener.importing();
             try {
-                output.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Disposition: attachment; filename=\"smarttube-history.json\"\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n\r\n").getBytes("US-ASCII"));
+                String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
+                output.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Disposition: attachment; filename=\"smarttube-history-" + stamp + ".json\"\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n\r\n").getBytes("US-ASCII"));
                 long count = repository.exportHistory(scope, new FilterOutputStream(output) {
                     @Override public void write(byte[] b, int off, int len) throws IOException {
                         out.write(b,off,len); lastActivity = SystemClock.elapsedRealtime();
