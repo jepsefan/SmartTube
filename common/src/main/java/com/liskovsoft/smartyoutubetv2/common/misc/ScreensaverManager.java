@@ -29,6 +29,7 @@ public class ScreensaverManager {
     private static boolean sLockInstance;
     private final WeakReference<Activity> mActivity;
     private final WeakReference<View> mDimContainer;
+    private WeakReference<View> mModalDimContainer = new WeakReference<>(null);
     private final Runnable mDimScreen = this::dimScreen;
     private final Runnable mUndimScreen = this::undimScreen;
     private final Runnable mUnlockInstance = () -> sLockInstance = false;
@@ -60,7 +61,11 @@ public class ScreensaverManager {
     }
 
     private View createDimContainer(Activity activity) {
-        View rootView = activity.getWindow().getDecorView().getRootView();
+        return createDimContainer(activity, activity.getWindow());
+    }
+
+    private View createDimContainer(Activity activity, android.view.Window window) {
+        View rootView = window.getDecorView().getRootView();
 
         View dimContainer = rootView.findViewById(R.id.dim_container);
 
@@ -82,6 +87,32 @@ public class ScreensaverManager {
         }
 
         return dimContainer;
+    }
+
+    /** Attach a foreground dialog to this activity's existing dimming policy. */
+    public void attachModalWindow(android.view.Window window) {
+        Activity activity = mActivity.get();
+        if (activity == null || window == null) return;
+        detachModalWindow();
+        View overlay = createDimContainer(activity, window);
+        mModalDimContainer = new WeakReference<>(overlay);
+        View host = mDimContainer.get();
+        if (host != null) {
+            overlay.setBackground(host.getBackground() == null ? null : new android.graphics.drawable.ColorDrawable(
+                    host.getBackground() instanceof android.graphics.drawable.ColorDrawable
+                            ? ((android.graphics.drawable.ColorDrawable) host.getBackground()).getColor() : android.graphics.Color.TRANSPARENT));
+            overlay.setVisibility(host.getVisibility());
+        }
+        enable();
+    }
+
+    public void detachModalWindow() {
+        View overlay = mModalDimContainer.get();
+        if (overlay != null) {
+            overlay.setVisibility(View.GONE);
+            if (overlay.getParent() instanceof ViewGroup) ((ViewGroup) overlay.getParent()).removeView(overlay);
+        }
+        mModalDimContainer.clear();
     }
 
     /**
@@ -188,6 +219,7 @@ public class ScreensaverManager {
      */
     public void cleanup() {
         suspend();
+        detachModalWindow();
         sInstances.remove(this);
     }
 
@@ -259,6 +291,11 @@ public class ScreensaverManager {
         dimContainer.setBackgroundColor(mMode == MODE_SCREENSAVER ? screensaverColor : screenOffColor);
         //dimContainer.setBackgroundResource(mMode == MODE_SCREENSAVER ? screensaverColorResId : screenOffColorResId);
         dimContainer.setVisibility(show ? View.VISIBLE : View.GONE);
+        View modalOverlay = mModalDimContainer.get();
+        if (modalOverlay != null) {
+            modalOverlay.setBackgroundColor(mMode == MODE_SCREENSAVER ? screensaverColor : screenOffColor);
+            modalOverlay.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
 
         mIsScreenOff = mMode == MODE_SCREEN_OFF && getTweaksData().getScreenOffDimmingPercents() == 100 && show;
 
@@ -353,6 +390,8 @@ public class ScreensaverManager {
             dimContainer.setVisibility(View.GONE);
         }
 
+        View modalOverlay = mModalDimContainer.get();
+        if (modalOverlay != null) modalOverlay.setVisibility(View.GONE);
         mIsScreenOff = false;
     }
 
