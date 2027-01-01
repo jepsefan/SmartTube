@@ -48,6 +48,7 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
 
     public interface ProgressCallback { void onResult(float progress); }
     public interface CountCallback { void onResult(long count); }
+    public interface ClearCallback { void onResult(int removed); }
 
     private static final class Request {
         final Scope scope;
@@ -104,7 +105,7 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
     }
 
     public boolean isEnabled() { return prefs.getBoolean(ENABLED, true); }
-    public void setEnabled(boolean enabled) {
+    public synchronized void setEnabled(boolean enabled) {
         prefs.edit().putBoolean(ENABLED, enabled).apply();
         Scope previous = scope;
         if (previous != null) scope = new Scope(previous.key, previous.signedIn);
@@ -144,7 +145,7 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
 
     private String cacheKey(Scope captured, String id) { return captured.key + ":" + id; }
 
-    private void record(Scope captured, Map<String, Float> entries) {
+    private synchronized void record(Scope captured, Map<String, Float> entries) {
         if (!isCurrent(captured) || entries.isEmpty()) return;
         worker.execute(() -> {
             try {
@@ -236,6 +237,29 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
         });
         try { return future.get(); }
         catch (InterruptedException interrupted) { cancelled.set(true); future.cancel(true); throw interrupted; }
+    }
+
+    /** Clear only the profile captured by the confirmation dialog, even if disabled.
+     * Rotate its scope to invalidate queued card results and cancel an old import.
+     */
+    public synchronized void clear(Scope captured, ClearCallback callback) {
+        if (captured == null || captured != scope || captured.key == null) {
+            main.post(() -> callback.onResult(-1));
+            return;
+        }
+        scope = new Scope(captured.key, captured.signedIn);
+        worker.execute(() -> {
+            int removed;
+            try {
+                removed = database.clearProfile(captured.key);
+                cache.evictAll();
+            } catch (RuntimeException error) {
+                removed = -1;
+                Log.w(TAG, "Local history clear failed");
+            }
+            final int result = removed;
+            main.post(() -> callback.onResult(result));
+        });
     }
 
     public void count(CountCallback callback) {

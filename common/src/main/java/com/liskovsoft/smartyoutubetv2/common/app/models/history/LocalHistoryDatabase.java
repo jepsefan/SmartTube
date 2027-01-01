@@ -111,6 +111,11 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
         }
     }
 
+    int clearProfile(String profile) {
+        if (profile == null) throw new IllegalArgumentException("Profile required");
+        return getWritableDatabase().delete("history", "profile=?", new String[]{profile});
+    }
+
     public long count(String profile) {
         if (profile == null) return 0;
         try (Cursor cursor = getReadableDatabase().rawQuery(

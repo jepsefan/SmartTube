@@ -12,4 +12,9 @@
     <string name="local_history_import_result">Import complete\nNew videos: %1$d\nAlready saved: %2$d\nInvalid entries: %3$d\nTotal: %4$d</string>
     <string name="local_history_import_failed">Import failed, expired or cancelled. Start a new import.</string>
     <string name="local_history_import_enable_first">Enable local history before importing.</string>
+    <string name="local_history_clear">Clear local history</string>
+    <string name="local_history_clear_confirm">Permanently delete all saved videos for the active local profile, including imported Takeout history? Google history and the regular resume cache will not be changed. If local history remains enabled, it can collect videos again automatically.</string>
+    <string name="local_history_delete">Delete</string>
+    <string name="local_history_clear_done">Local history cleared. Deleted videos: %1$d. Refresh the video list.</string>
+    <string name="local_history_clear_failed">Unable to clear local history. The profile may have changed.</string>
 </resources>

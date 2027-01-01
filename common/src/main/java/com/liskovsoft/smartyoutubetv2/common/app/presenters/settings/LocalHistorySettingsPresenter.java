@@ -1,6 +1,8 @@
 package com.liskovsoft.smartyoutubetv2.common.app.presenters.settings;
 
 import android.content.Context;
+import android.app.AlertDialog;
+import android.widget.Toast;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepository;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
@@ -24,7 +26,33 @@ public final class LocalHistorySettingsPresenter {
                         if (history.isEnabled()) LocalHistoryImportDialog.show(context, history);
                         else android.widget.Toast.makeText(context, R.string.local_history_import_enable_first, android.widget.Toast.LENGTH_LONG).show();
                     }));
+            presenter.appendSingleButton(UiOptionItem.from(context.getString(R.string.local_history_clear),
+                    option -> confirmClear(context, history, presenter)));
             presenter.showDialog(context.getString(R.string.local_history_title));
         });
+    }
+
+    private static void confirmClear(Context context, LocalHistoryRepository history, AppDialogPresenter presenter) {
+        LocalHistoryRepository.Scope captured = history.currentScope();
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle(R.string.local_history_clear)
+                .setMessage(R.string.local_history_clear_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.local_history_delete, (ignored, which) ->
+                        history.clear(captured, removed -> {
+                            if (removed < 0) {
+                                Toast.makeText(context, R.string.local_history_clear_failed, Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            Toast.makeText(context, context.getString(R.string.local_history_clear_done, removed),
+                                    Toast.LENGTH_LONG).show();
+                            // Reopen the settings to show a fresh count.
+                            presenter.closeDialog();
+                            show(context);
+                        }))
+                .create();
+        dialog.show();
+        // D-pad defaults to Cancel, not the destructive action.
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
     }
 }

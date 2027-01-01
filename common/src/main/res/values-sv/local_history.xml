@@ -12,4 +12,9 @@
     <string name="local_history_import_result">Import slutförd\nNya videor: %1$d\nRedan sparade: %2$d\nOgiltiga poster: %3$d\nTotalt: %4$d</string>
     <string name="local_history_import_failed">Importen misslyckades, löpte ut eller avbröts. Starta en ny import.</string>
     <string name="local_history_import_enable_first">Aktivera lokal historik innan du importerar.</string>
+    <string name="local_history_clear">Rensa lokal historik</string>
+    <string name="local_history_clear_confirm">Vill du permanent radera alla sparade videor för den aktiva lokala profilen, inklusive importerad Takeout-historik? Googles historik och den vanliga uppspelningscachen påverkas inte. Om lokal historik är aktiverad kan den fyllas på automatiskt igen.</string>
+    <string name="local_history_delete">Radera</string>
+    <string name="local_history_clear_done">Lokal historik rensad. Raderade videor: %1$d. Uppdatera videolistan.</string>
+    <string name="local_history_clear_failed">Det gick inte att rensa lokal historik. Profilen kan ha ändrats.</string>
 </resources>
