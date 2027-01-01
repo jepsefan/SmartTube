@@ -5,6 +5,12 @@
 - Follow existing Java, Android XML, Gradle and module conventions. Prefer Java for new history code; use Android's built-in SQLite APIs rather than adding dependencies without a demonstrated need.
 - Inspect existing code and nested instructions before editing. The main modules are common and smarttubetv; settings.gradle also references SharedModules, MediaServiceCore and ExoPlayer. Do not modify submodules unnecessarily.
 
+## Fork test builds
+- Use only the existing stfdroid flavor for fork test APKs. Keep its applicationId exactly app.smarttube.fdroid and its display name SmartTube History.
+- Build only :smarttubetv:assembleStfdroidRelease (or :smarttubetv:assembleStfdroidDebug when explicitly needed). Do not use unqualified assemble tasks or build stable/beta APKs for fork testing.
+- Keep upstream ststable and stbeta flavors unchanged. Configure any future fork test CI to select stfdroid only.
+- The official F-Droid app cannot coexist with this fork under the same package ID; keep test APK signing consistent across upgrades.
+
 ## Persistent watch history (planned feature)
 - Preserve Google's explicit playback status as authoritative. Only look up local fallback status when remote status is absent; distinguish absent from explicit zero/reset where the data model allows.
 - Keep existing playback-position cache and resume behavior intact. Store durable history separately, keyed by account/profile and video ID, using indexed SQLite queries.
