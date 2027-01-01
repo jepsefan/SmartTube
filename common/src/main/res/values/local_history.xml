@@ -23,4 +23,7 @@
     <string name="local_history_export_running">Exporting history…</string>
     <string name="local_history_export_result">Export complete. Videos: %1$d</string>
     <string name="local_history_export_failed">Export failed or expired. Start a new export.</string>
+    <string name="local_history_sync">Sync at startup</string>
+    <string name="local_history_sync_description">Read recent YouTube history once at startup when signed in. Existing local entries are skipped.</string>
+    <string name="local_history_sync_limit">Recent videos to check</string>
 </resources>

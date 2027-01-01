@@ -120,6 +120,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
+        startLocalHistorySync();
         updateSections();
 
         // Move default focus
@@ -139,7 +140,15 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     public void onViewResumed() {
         super.onViewResumed();
 
+        startLocalHistorySync();
         refreshIfNeeded();
+    }
+
+    private void startLocalHistorySync() {
+        if (!getSignInService().isSigned()) return;
+        com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepository history =
+                com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepository.instance(getContext());
+        if (history != null) history.startStartupSync(getContentService());
     }
 
     private void refreshIfNeeded() {

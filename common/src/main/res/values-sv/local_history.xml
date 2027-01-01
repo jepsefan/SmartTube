@@ -23,4 +23,7 @@
     <string name="local_history_export_running">Exporterar historik…</string>
     <string name="local_history_export_result">Export slutförd. Antal videor: %1$d</string>
     <string name="local_history_export_failed">Exporten misslyckades eller löpte ut. Starta en ny export.</string>
+    <string name="local_history_sync">Synkronisera vid appstart</string>
+    <string name="local_history_sync_description">Läs senaste YouTube-historiken en gång vid appstart när du är inloggad. Redan sparade videor hoppas över.</string>
+    <string name="local_history_sync_limit">Antal senaste videor</string>
 </resources>

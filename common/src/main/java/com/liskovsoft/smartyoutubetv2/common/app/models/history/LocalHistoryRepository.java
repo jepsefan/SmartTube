@@ -9,6 +9,9 @@ import android.util.Log;
 
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
+import com.liskovsoft.mediaserviceinterfaces.ContentService;
+import java.util.concurrent.TimeUnit;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 
 import java.nio.charset.StandardCharsets;
@@ -39,6 +42,8 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
     private final LruCache<String, Float> cache = new LruCache<>(2000);
     private final List<Request> pending = new ArrayList<>();
     private boolean scheduled;
+    private boolean startupSyncStarted;
+    private volatile long syncGeneration;
     private volatile Scope scope;
 
     /** Identity is deliberately opaque; queued callbacks compare scope identity, not just its key. */
@@ -118,17 +123,101 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
         return value != null && value == scope && value.key != null && isEnabled();
     }
 
+    public boolean isStartupSyncEnabled() { return prefs.getBoolean("startup_sync", false); }
+    public synchronized void setStartupSyncEnabled(boolean enabled) {
+        prefs.edit().putBoolean("startup_sync", enabled).apply();
+        syncGeneration++;
+    }
+    public int getStartupSyncLimit() {
+        int value = prefs.getInt("startup_sync_limit", 100);
+        return value == 50 || value == 200 ? value : 100;
+    }
+    public synchronized void setStartupSyncLimit(int limit) {
+        if (limit == 50 || limit == 100 || limit == 200) {
+            prefs.edit().putInt("startup_sync_limit", limit).apply();
+            syncGeneration++;
+        }
+    }
+
+    private boolean syncAllowed(Scope captured, long generation) {
+        return isCurrent(captured) && captured.signedIn && isStartupSyncEnabled() && syncGeneration == generation;
+    }
+
+    /** At most one bounded, read-only history scan per process, independent of browse UI. */
+    public synchronized void startStartupSync(ContentService content) {
+        Scope captured = scope;
+        long generation = syncGeneration;
+        if (startupSyncStarted || !syncAllowed(captured, generation)) return;
+        startupSyncStarted = true;
+        int limit = getStartupSyncLimit();
+        new Thread(() -> {
+            try {
+                int remaining = limit;
+                MediaGroup page = null;
+                Set<String> visited = new HashSet<>();
+                // A hard page cap protects against repeating or empty continuations.
+                for (int n = 0; n < 20 && remaining > 0 && syncAllowed(captured, generation); n++) {
+                    io.reactivex.Observable<MediaGroup> request = page == null
+                            ? content.getHistoryObserve() : content.continueGroupObserve(page);
+                    page = request.timeout(20, TimeUnit.SECONDS).blockingFirst();
+                    if (!syncAllowed(captured, generation) || page == null || page.getMediaItems() == null) break;
+                    List<MediaItem> items = page.getMediaItems();
+                    int size = Math.min(remaining, items.size());
+                    if (size == 0) break;
+                    List<MediaItem> selected = new ArrayList<>();
+                    for (int i = 0; i < size; i++) {
+                        MediaItem item = items.get(i);
+                        if (item != null && item.getVideoId() != null && visited.add(item.getVideoId())) selected.add(item);
+                    }
+                    if (selected.isEmpty()) break;
+                    worker.submit(() -> {
+                        if (syncAllowed(captured, generation)) captureMissing(captured, selected, generation);
+                    }).get();
+                    remaining -= size;
+                }
+            } catch (Exception error) {
+                Log.w(TAG, "Startup history scan stopped");
+            }
+        }, "LocalHistoryStartupSync").start();
+    }
+
     public void observePage(Scope captured, List<MediaItem> items) {
         if (!isCurrent(captured) || !captured.signedIn || items == null) return;
-        Set<String> entries = new HashSet<>();
+        List<MediaItem> snapshot = new ArrayList<>(items);
+        worker.execute(() -> {
+            try { captureMissing(captured, snapshot, -1); }
+            catch (RuntimeException error) { Log.w(TAG, "Local history capture failed"); }
+        });
+    }
+
+    /** Check persistent membership before reading progress, including on manual history browsing. */
+    private void captureMissing(Scope captured, List<MediaItem> items, long generation) {
+        if (!isCurrent(captured) || (generation >= 0 && !syncAllowed(captured, generation))) return;
+        Set<String> ids = new HashSet<>();
         for (MediaItem item : items) {
-            if (item == null || item.isLive() || item.isUpcoming()) continue;
-            float progress = item.getPercentWatched();
-            if (valid(item.getVideoId(), progress)) {
-                entries.add(item.getVideoId());
+            if (item != null && !item.isLive() && !item.isUpcoming()) {
+                String id = item.getVideoId();
+                if (id != null && id.matches("[A-Za-z0-9_-]{11}")) {
+                    Float cached = cache.get(cacheKey(captured, id));
+                    if (cached == null || cached <= 0) ids.add(id);
+                }
             }
         }
-        record(captured, entries);
+        if (ids.isEmpty()) return;
+        Map<String, Float> existing = database.find(captured.key, ids);
+        for (String id : existing.keySet()) cache.put(cacheKey(captured, id), 100f);
+        ids.removeAll(existing.keySet());
+        Set<String> updates = new HashSet<>();
+        for (MediaItem item : items) {
+            if (item == null || item.isLive() || item.isUpcoming()) continue;
+            String id = item.getVideoId();
+            if (ids.contains(id) && !updates.contains(id) && valid(id, item.getPercentWatched())) updates.add(id);
+        }
+        synchronized (this) {
+            if (!isCurrent(captured) || (generation >= 0 && !syncAllowed(captured, generation)) || updates.isEmpty()) return;
+            database.record(captured.key, updates);
+            for (String id : updates) cache.put(cacheKey(captured, id), 100f);
+        }
     }
 
     public void recordPlayback(Scope captured, String id, long positionMs, long durationMs) {

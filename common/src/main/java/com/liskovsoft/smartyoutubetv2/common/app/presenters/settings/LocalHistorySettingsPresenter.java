@@ -19,6 +19,16 @@ public final class LocalHistorySettingsPresenter {
             presenter.appendSingleSwitch(UiOptionItem.from(context.getString(R.string.local_history_enable),
                     context.getString(R.string.local_history_description),
                     option -> history.setEnabled(option.isSelected()), history.isEnabled()));
+            presenter.appendSingleSwitch(UiOptionItem.from(context.getString(R.string.local_history_sync),
+                    context.getString(R.string.local_history_sync_description),
+                    option -> history.setStartupSyncEnabled(option.isSelected()), history.isStartupSyncEnabled()));
+            java.util.List<com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem> limits = new java.util.ArrayList<>();
+            for (int limit : new int[]{50, 100, 200}) {
+                limits.add(UiOptionItem.from(String.valueOf(limit),
+                        option -> { if (option.isSelected()) history.setStartupSyncLimit(limit); },
+                        history.getStartupSyncLimit() == limit));
+            }
+            presenter.appendRadioCategory(context.getString(R.string.local_history_sync_limit), limits);
             presenter.appendLongTextCategory(context.getString(R.string.local_history_count),
                     UiOptionItem.from(count < 0 ? context.getString(R.string.local_history_count_error) : String.valueOf(count)));
             presenter.appendSingleButton(UiOptionItem.from(context.getString(R.string.local_history_import),
