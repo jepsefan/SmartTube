@@ -124,7 +124,7 @@ android {
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
             def project = "SmartTube"
-            def flavor = variant.productFlavors[-1].name.substring(2) // remove st prefix
+            def flavor = variant.productFlavors[-1].name == "stfdroid" ? "History" : variant.productFlavors[-1].name.substring(2) // remove st prefix
             def buildType = variant.buildType.name.take(1)
             def version = variant.versionName
             def arch = output.getFilter(com.android.build.OutputFile.ABI)
@@ -169,6 +169,8 @@ android {
         }
         stfdroid {
             applicationId "app.smarttube.fdroid"
+            versionCode 2499
+            versionName "33.08-history1"
             minSdkVersion 21
             targetSdkVersion project.properties.compileSdkVersion
 
