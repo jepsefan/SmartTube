@@ -6,7 +6,6 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
-import com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepository;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.State;
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
@@ -435,8 +434,6 @@ public class VideoGroup {
     }
 
     private void appendPage(List<MediaItem> items) {
-        LocalHistoryRepository history = LocalHistoryRepository.instance(GlobalPreferences.context());
-        if (history != null) history.observePage(history.currentScope(), items);
         if (mVideos == null || mVideos.isEmpty() || items.size() <= 1) {
             for (MediaItem item : items) {
                 add(Video.from(item));

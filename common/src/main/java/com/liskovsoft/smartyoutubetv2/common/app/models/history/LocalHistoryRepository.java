@@ -11,6 +11,7 @@ import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.ContentService;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import java.util.concurrent.TimeUnit;
 import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 
@@ -39,7 +40,7 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
     private final LocalHistoryDatabase database;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final LruCache<String, Float> cache = new LruCache<>(2000);
+    private final LruCache<String, Boolean> cache = new LruCache<>(2000);
     private final List<Request> pending = new ArrayList<>();
     private boolean scheduled;
     private boolean startupSyncStarted;
@@ -54,6 +55,85 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
     }
 
     public interface ProgressCallback { void onResult(float progress); }
+    public interface WindowGuard { boolean active(); }
+    public interface WindowCallback { void onResult(Scope scope, Map<String, Boolean> seen); }
+
+    /** Snapshot immutable card metadata on the UI thread, not adapter objects on the worker. */
+    private static final class WindowItem {
+        final String id;
+        final float progress;
+        final boolean history;
+        WindowItem(Video video) {
+            id = video.videoId;
+            progress = video.remoteHistoryProgress;
+            history = video.belongsToHistory();
+        }
+    }
+
+    /**
+     * Process one active viewport: two rows or a bounded playlist block.
+     * Merge capture and card-fallback IDs into one indexed lookup per SQLite batch.
+     * Negative cache entries still cause a fresh membership check for capture candidates,
+     * but not for display-only fallback (the existing cache policy).
+     */
+    public void observeWindow(Scope captured, List<Video> videos, WindowGuard guard, WindowCallback callback) {
+        if (!isCurrent(captured) || !guard.active()) return;
+        List<WindowItem> items = new ArrayList<>();
+        for (Video video : videos) {
+            if (video != null && !video.isLive && !video.isUpcoming && HistoryVideoId.valid(video.videoId) &&
+                    (video.localHistoryScope == null || video.localHistoryScope == captured)) items.add(new WindowItem(video));
+        }
+        worker.execute(() -> {
+            try {
+                if (!isCurrent(captured) || !guard.active()) return;
+                Set<String> query = new HashSet<>();
+                Set<String> fallback = new HashSet<>();
+                Set<String> candidates = new HashSet<>();
+                Map<String, Boolean> seen = new HashMap<>();
+                for (WindowItem item : items) {
+                    Boolean cached = cache.get(cacheKey(captured, item.id));
+                    if (item.progress < 0) {
+                        fallback.add(item.id);
+                        if (cached == null) query.add(item.id);
+                        else seen.put(item.id, cached);
+                    }
+                    if (!captured.signedIn) continue;
+                    if (item.history) {
+                        if (!Boolean.TRUE.equals(cached)) query.add(item.id);
+                    } else if (valid(item.id, item.progress) && !Boolean.TRUE.equals(cached)) {
+                        candidates.add(item.id);
+                        query.add(item.id);
+                    }
+                }
+                if (!isCurrent(captured) || !guard.active()) return;
+                Map<String, Boolean> existing = database.find(captured.key, query);
+                if (!isCurrent(captured) || !guard.active()) return;
+                for (String id : existing.keySet()) cache.put(cacheKey(captured, id), Boolean.TRUE);
+                // Only the explicit history section checks membership before applying the threshold.
+                if (captured.signedIn) for (WindowItem item : items) {
+                    if (item.history && query.contains(item.id) && !existing.containsKey(item.id)
+                            && valid(item.id, item.progress)) candidates.add(item.id);
+                }
+                candidates.removeAll(existing.keySet());
+                synchronized (this) {
+                    if (!isCurrent(captured) || !guard.active()) return;
+                    database.record(captured.key, candidates);
+                    for (String id : candidates) cache.put(cacheKey(captured, id), Boolean.TRUE);
+                    for (String id : fallback) {
+                        Boolean value = cache.get(cacheKey(captured, id));
+                        if (value == null) {
+                            value = Boolean.FALSE;
+                            cache.put(cacheKey(captured, id), value);
+                        }
+                        seen.put(id, value);
+                    }
+                }
+                main.post(() -> {
+                    if (isCurrent(captured) && guard.active()) callback.onResult(captured, seen);
+                });
+            } catch (RuntimeException error) { Log.w(TAG, "Local history window failed"); }
+        });
+    }
     public interface CountCallback { void onResult(long count); }
     public interface ClearCallback { void onResult(int removed); }
 
@@ -181,11 +261,28 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
         }, "LocalHistoryStartupSync").start();
     }
 
+    // For ordinary unmanaged surfaces (e.g. player recommendations), collect only attached cards.
     public void observePage(Scope captured, List<MediaItem> items) {
         if (!isCurrent(captured) || !captured.signedIn || items == null) return;
         List<MediaItem> snapshot = new ArrayList<>(items);
         worker.execute(() -> {
-            try { captureMissing(captured, snapshot, -1); }
+            try {
+                Set<String> candidates = new HashSet<>();
+                for (MediaItem item : snapshot) {
+                    if (item != null && !item.isLive() && !item.isUpcoming() &&
+                            valid(item.getVideoId(), item.getPercentWatched()) &&
+                            !Boolean.TRUE.equals(cache.get(cacheKey(captured, item.getVideoId())))) candidates.add(item.getVideoId());
+                }
+                if (!isCurrent(captured) || candidates.isEmpty()) return;
+                Map<String, Boolean> existing = database.find(captured.key, candidates);
+                candidates.removeAll(existing.keySet());
+                synchronized (this) {
+                    if (!isCurrent(captured)) return;
+                    database.record(captured.key, candidates);
+                    for (String id : existing.keySet()) cache.put(cacheKey(captured, id), Boolean.TRUE);
+                    for (String id : candidates) cache.put(cacheKey(captured, id), Boolean.TRUE);
+                }
+            }
             catch (RuntimeException error) { Log.w(TAG, "Local history capture failed"); }
         });
     }
@@ -197,15 +294,15 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
         for (MediaItem item : items) {
             if (item != null && !item.isLive() && !item.isUpcoming()) {
                 String id = item.getVideoId();
-                if (id != null && id.matches("[A-Za-z0-9_-]{11}")) {
-                    Float cached = cache.get(cacheKey(captured, id));
-                    if (cached == null || cached <= 0) ids.add(id);
+                if (HistoryVideoId.valid(id)) {
+                    Boolean cached = cache.get(cacheKey(captured, id));
+                    if (!Boolean.TRUE.equals(cached)) ids.add(id);
                 }
             }
         }
         if (ids.isEmpty()) return;
-        Map<String, Float> existing = database.find(captured.key, ids);
-        for (String id : existing.keySet()) cache.put(cacheKey(captured, id), 100f);
+        Map<String, Boolean> existing = database.find(captured.key, ids);
+        for (String id : existing.keySet()) cache.put(cacheKey(captured, id), Boolean.TRUE);
         ids.removeAll(existing.keySet());
         Set<String> updates = new HashSet<>();
         for (MediaItem item : items) {
@@ -216,7 +313,7 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
         synchronized (this) {
             if (!isCurrent(captured) || (generation >= 0 && !syncAllowed(captured, generation)) || updates.isEmpty()) return;
             database.record(captured.key, updates);
-            for (String id : updates) cache.put(cacheKey(captured, id), 100f);
+            for (String id : updates) cache.put(cacheKey(captured, id), Boolean.TRUE);
         }
     }
 
@@ -231,7 +328,7 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
     }
 
     private static boolean valid(String id, float progress) {
-        return id != null && id.matches("[A-Za-z0-9_-]{11}") && progress >= MIN_PROGRESS && progress <= 100f;
+        return HistoryVideoId.valid(id) && progress >= MIN_PROGRESS && progress <= 100f;
     }
 
     private String cacheKey(Scope captured, String id) { return captured.key + ":" + id; }
@@ -242,12 +339,12 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
             try {
                 Set<String> updates = new HashSet<>();
                 for (String id : entries) {
-                    Float old = cache.get(cacheKey(captured, id));
-                    if (old == null || old <= 0) updates.add(id);
+                    Boolean old = cache.get(cacheKey(captured, id));
+                    if (!Boolean.TRUE.equals(old)) updates.add(id);
                 }
                 if (updates.isEmpty()) return;
                 database.record(captured.key, updates);
-                for (String id : updates) cache.put(cacheKey(captured, id), 100f);
+                for (String id : updates) cache.put(cacheKey(captured, id), Boolean.TRUE);
             } catch (RuntimeException error) {
                 Log.w(TAG, "Local history write failed");
             }
@@ -256,7 +353,7 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
 
     /** Coalesce card binds into indexed batch lookups; no SQL on the UI thread. */
     public void lookup(Scope captured, String id, ProgressCallback callback) {
-        if (!isCurrent(captured) || id == null || !id.matches("[A-Za-z0-9_-]{11}")) return;
+        if (!isCurrent(captured) || !HistoryVideoId.valid(id)) return;
         main.post(() -> {
             if (!isCurrent(captured)) return;
             pending.add(new Request(captured, id, callback));
@@ -285,24 +382,24 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
             for (Map.Entry<Scope, List<Request>> entry : grouped.entrySet()) {
                 Scope captured = entry.getKey();
                 try {
-                    Map<String, Float> results = new HashMap<>();
-                    Map<String, Float> missing = new HashMap<>();
+                    Map<String, Boolean> results = new HashMap<>();
+                    Map<String, Boolean> missing = new HashMap<>();
                     for (Request request : entry.getValue()) {
-                        Float value = cache.get(cacheKey(captured, request.id));
-                        if (value == null) missing.put(request.id, -1f);
+                        Boolean value = cache.get(cacheKey(captured, request.id));
+                        if (value == null) missing.put(request.id, Boolean.FALSE);
                         else results.put(request.id, value);
                     }
                     if (!missing.isEmpty()) {
-                        Map<String, Float> found = database.find(captured.key, missing.keySet());
+                        Map<String, Boolean> found = database.find(captured.key, missing.keySet());
                         for (String id : missing.keySet()) {
-                            Float value = found.get(id);
-                            if (value == null) value = -1f;
+                            Boolean value = found.get(id);
+                            if (value == null) value = Boolean.FALSE;
                             cache.put(cacheKey(captured, id), value);
                             results.put(id, value);
                         }
                     }
                     for (Request request : entry.getValue()) {
-                        final float value = results.get(request.id);
+                        final float value = Boolean.TRUE.equals(results.get(request.id)) ? 100f : -1f;
                         main.post(() -> { if (isCurrent(captured)) request.callback.onResult(value); });
                     }
                 } catch (RuntimeException error) {

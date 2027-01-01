@@ -30,7 +30,15 @@ final class TakeoutTimestamp {
     }
 
     static long parseHtml(String value) {
-        if (value == null) return 0;
+        // All supported HTML and ISO formats include a time colon and a digit.
+        // Reject ordinary title/channel fragments before allocating parsers or normalized strings.
+        if (value == null || value.indexOf(':') < 0) return 0;
+        boolean digit = false;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c >= '0' && c <= '9') { digit = true; break; }
+        }
+        if (!digit) return 0;
         value = value.replace("&nbsp;", " ").replace("&#160;", " ")
                 .replace('\u00a0', ' ').replace('\u202f', ' ').trim().replaceAll("\\s+", " ");
         long iso = parseIso(value);

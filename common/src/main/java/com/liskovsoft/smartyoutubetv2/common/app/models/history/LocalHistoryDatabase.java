@@ -43,12 +43,15 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
         if (profile == null || entries.isEmpty()) return;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
-        try {
+        try (android.database.sqlite.SQLiteStatement insert = db.compileStatement(
+                "INSERT OR IGNORE INTO history(profile,video_id,watched_at) VALUES(?,?,?)")) {
             long now = System.currentTimeMillis();
+            insert.bindString(1, profile);
+            insert.bindLong(3, now);
             for (String id : entries) {
-                if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) continue;
-                db.execSQL("INSERT OR IGNORE INTO history(profile,video_id,watched_at) VALUES(?,?,?)",
-                        new Object[]{profile, id, now});
+                if (!HistoryVideoId.valid(id)) continue;
+                insert.bindString(2, id);
+                insert.executeInsert();
             }
             db.setTransactionSuccessful();
         } finally {
@@ -56,8 +59,8 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
         }
     }
 
-    public Map<String, Float> find(String profile, Collection<String> ids) {
-        Map<String, Float> result = new HashMap<>();
+    public Map<String, Boolean> find(String profile, Collection<String> ids) {
+        Map<String, Boolean> result = new HashMap<>();
         if (profile == null || ids.isEmpty()) return result;
         ArrayList<String> keys = new ArrayList<>(ids);
         SQLiteDatabase db = getReadableDatabase();
@@ -74,7 +77,7 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
             query.append(')');
             try (Cursor cursor = db.rawQuery(query.toString(), args)) {
                 while (cursor.moveToNext()) {
-                    result.put(cursor.getString(0), 100f); // Full seen marker, not actual playback progress.
+                    result.put(cursor.getString(0), Boolean.TRUE);
                 }
             }
         }
@@ -92,7 +95,9 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
         ImportResult result = new ImportResult();
         db.beginTransaction();
         try (android.database.sqlite.SQLiteStatement insert = db.compileStatement(
-                "INSERT OR IGNORE INTO history(profile,video_id,watched_at) VALUES(?,?,?)")) {
+                "INSERT OR IGNORE INTO history(profile,video_id,watched_at) VALUES(?,?,?)");
+             android.database.sqlite.SQLiteStatement update = db.compileStatement(
+                     "UPDATE history SET watched_at=MIN(watched_at,?) WHERE profile=? AND video_id=? AND watched_at>?")) {
             long now = System.currentTimeMillis();
             TakeoutReader.read(input, format, (id, recordedAt) -> {
                 check.check();
@@ -104,9 +109,13 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
                 insert.bindLong(3, timestamp);
                 if (insert.executeInsert() == -1) {
                     result.existing++;
-                    if (recordedAt > 0 && recordedAt <= now) db.execSQL(
-                            "UPDATE history SET watched_at=MIN(watched_at,?) WHERE profile=? AND video_id=? AND watched_at>?",
-                            new Object[]{recordedAt, profile, id, recordedAt});
+                    if (recordedAt > 0 && recordedAt <= now) {
+                        update.bindLong(1, recordedAt);
+                        update.bindString(2, profile);
+                        update.bindString(3, id);
+                        update.bindLong(4, recordedAt);
+                        update.executeUpdateDelete();
+                    }
                 } else result.added++;
             }, check);
             check.check();

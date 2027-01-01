@@ -47,6 +47,33 @@ public class VideoCardPresenter extends LongClickPresenter {
     private int mWidth;
     private int mHeight;
     private final WeakHashMap<ComplexImageCardView, Object> mHistoryBindings = new WeakHashMap<>();
+    private final WeakHashMap<ComplexImageCardView, Video> mHistoryVideos = new WeakHashMap<>();
+    private boolean mManagedHistory;
+    private LocalHistoryRepository.Scope mWindowScope;
+    private java.util.Map<String, Boolean> mWindowSeen = java.util.Collections.emptyMap();
+
+    public void setManagedHistory(boolean managed) { mManagedHistory = managed; }
+
+    public void setHistoryWindow(LocalHistoryRepository.Scope scope, java.util.Map<String, Boolean> seen) {
+        mWindowScope = scope;
+        mWindowSeen = seen;
+        for (java.util.Map.Entry<ComplexImageCardView, Video> entry : mHistoryVideos.entrySet()) {
+            applyHistoryWindow(entry.getKey(), entry.getValue());
+        }
+    }
+
+    private void applyHistoryWindow(ComplexImageCardView card, Video video) {
+        if (card == null || video == null) return;
+        LocalHistoryRepository history = LocalHistoryRepository.instance(card.getContext());
+        if (history != null && history.isCurrent(mWindowScope) &&
+                (video.localHistoryScope == null || video.localHistoryScope == mWindowScope) &&
+                video.remoteHistoryProgress < 0 && !video.isLive && !video.isUpcoming &&
+                Boolean.TRUE.equals(mWindowSeen.get(video.videoId))) {
+            card.setLocalHistoryProgress(100);
+        } else {
+            card.setProgress(video.percentWatched > 0 && video.percentWatched < 1 ? 1 : Math.round(video.percentWatched));
+        }
+    }
 
     @Override
     public ViewHolder onCreateViewHolder(ViewGroup parent) {
@@ -136,7 +163,10 @@ public class VideoCardPresenter extends LongClickPresenter {
         Object binding = new Object();
         mHistoryBindings.put(cardView, binding);
         LocalHistoryRepository history = LocalHistoryRepository.instance(context);
-        if (history != null && history.isEnabled() && video.remoteHistoryProgress < 0 && !video.isLive && !video.isUpcoming) {
+        mHistoryVideos.put(cardView, video);
+        if (mManagedHistory) {
+            applyHistoryWindow(cardView, video);
+        } else if (history != null && history.isEnabled() && video.remoteHistoryProgress < 0 && !video.isLive && !video.isUpcoming) {
             LocalHistoryRepository.Scope scope = video.localHistoryScope != null ? video.localHistoryScope : history.currentScope();
             WeakReference<ComplexImageCardView> cardRef = new WeakReference<>(cardView);
             history.lookup(scope, video.videoId, progress -> {
@@ -191,12 +221,27 @@ public class VideoCardPresenter extends LongClickPresenter {
     }
 
     @Override
+    public void onViewAttachedToWindow(Presenter.ViewHolder holder) {
+        super.onViewAttachedToWindow(holder);
+        if (!mManagedHistory && holder.view instanceof ComplexImageCardView) {
+            Video video = mHistoryVideos.get((ComplexImageCardView) holder.view);
+            if (video != null && video.mediaItem != null && video.remoteHistoryProgress >= 90 && video.remoteHistoryProgress <= 100) {
+                LocalHistoryRepository history = LocalHistoryRepository.instance(holder.view.getContext());
+                if (history != null) history.observePage(
+                        video.localHistoryScope != null ? video.localHistoryScope : history.currentScope(),
+                        java.util.Collections.singletonList(video.mediaItem));
+            }
+        }
+    }
+
+    @Override
     public void onUnbindViewHolder(Presenter.ViewHolder viewHolder) {
         super.onUnbindViewHolder(viewHolder);
 
         ComplexImageCardView cardView = (ComplexImageCardView) viewHolder.view;
 
         mHistoryBindings.remove(cardView);
+        mHistoryVideos.remove(cardView);
         cardView.setProgress(0);
 
         // Remove references to images so that the garbage collector can free up memory.

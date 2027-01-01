@@ -44,6 +44,8 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
     private SearchData mSearchData;
     private boolean mIsFragmentCreated;
     private CrashRestorer mCrashRestorer;
+    private com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.LocalHistoryWindow mLocalHistory;
+    private Video mHistorySelectedVideo;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -59,6 +61,10 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
         mSearchPresenter.setView(this);
         mCardPresenter = new VideoCardPresenter();
         mShortsPresenter = new ShortsCardPresenter();
+        mLocalHistory = new com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.LocalHistoryWindow(this,
+                () -> com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.LocalHistoryWindow.rows(getResultsAdapter(),
+                        getRowsSupportFragment() == null ? 0 : getRowsSupportFragment().getSelectedPosition(), mHistorySelectedVideo),
+                mCardPresenter, mShortsPresenter);
         mSearchGroupAdapters = new HashMap<>();
         mSearchData = SearchData.instance(getContext());
 
@@ -100,8 +106,27 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
     }
 
     @Override
+    public void onViewCreated(android.view.View view, Bundle state) {
+        super.onViewCreated(view, state);
+        mLocalHistory.attach(view);
+    }
+
+    @Override
+    public void onPause() {
+        mLocalHistory.pause();
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroyView() {
+        mLocalHistory.detach();
+        super.onDestroyView();
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
+        mLocalHistory.resume();
 
         if (!mIsFragmentCreated) {
             mSearchPresenter.onViewResumed();
@@ -121,10 +146,13 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
         update(group);
 
         freeze(false);
+        mLocalHistory.schedule();
     }
 
     @Override
     public void clearSearch() {
+        if (mLocalHistory != null) mLocalHistory.reset();
+        mHistorySelectedVideo = null;
         mSearchQuery = null;
 
         for (VideoGroupObjectAdapter adapter : mSearchGroupAdapters.values()) {
@@ -246,6 +274,8 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
     @Override
     protected void onItemViewSelected(Object item) {
         if (item instanceof Video) {
+            mHistorySelectedVideo = (Video) item;
+            mLocalHistory.schedule();
             mSearchPresenter.onVideoItemSelected((Video) item);
             checkScrollEnd((Video) item);
         }

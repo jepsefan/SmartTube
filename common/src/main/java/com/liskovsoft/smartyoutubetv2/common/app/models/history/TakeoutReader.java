@@ -140,7 +140,7 @@ final class TakeoutReader {
                 } else if (path.startsWith("/shorts/")) id = path.substring(8);
                 else if (path.startsWith("/live/")) id = path.substring(6);
             }
-            return id != null && id.matches("[A-Za-z0-9_-]{11}") ? id : null;
+            return HistoryVideoId.valid(id) ? id : null;
         } catch (Exception ignored) { return null; }
     }
 

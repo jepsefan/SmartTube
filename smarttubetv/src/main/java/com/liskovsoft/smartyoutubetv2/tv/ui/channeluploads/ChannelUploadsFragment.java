@@ -37,6 +37,13 @@ public class ChannelUploadsFragment extends VideoGridFragment implements Channel
     }
 
     @Override
+    protected boolean isHistoryPlaylist() {
+        com.liskovsoft.smartyoutubetv2.common.app.models.data.Video source =
+                mChannelUploadsPresenter != null ? mChannelUploadsPresenter.getChannel() : null;
+        return (source != null && source.hasPlaylist()) || super.isHistoryPlaylist();
+    }
+
+    @Override
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
 

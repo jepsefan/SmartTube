@@ -43,6 +43,8 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
     private int mSelectedItemIndex = -1;
     private Video mSelectedItem;
     private float mVideoGridScale;
+    private LocalHistoryWindow mLocalHistory;
+    private int mHistoryColumns = 1;
     private final Runnable mRestoreTask = this::restorePosition;
 
     @Override
@@ -55,6 +57,7 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
 
         mMainPresenter = getMainPresenter();
         mCardPresenter = isShorts() ? new ShortsCardPresenter() : new VideoCardPresenter();
+        mLocalHistory = new LocalHistoryWindow(this, () -> LocalHistoryWindow.grid(mGridAdapter, getSelectedPosition(), mHistoryColumns, isHistoryPlaylist()), mCardPresenter);
         mBackgroundManager = ((LeanbackActivity) getActivity()).getBackgroundManager();
         mVideoGridScale = MainUIData.instance(getActivity()).getVideoGridScale();
 
@@ -65,6 +68,36 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
         if (getMainFragmentAdapter().getFragmentHost() != null) {
             getMainFragmentAdapter().getFragmentHost().notifyDataReady(getMainFragmentAdapter());
         }
+    }
+
+    @Override
+    public void onViewCreated(android.view.View view, Bundle state) {
+        super.onViewCreated(view, state);
+        mLocalHistory.attach(view);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        mLocalHistory.resume();
+    }
+
+    @Override
+    public void onPause() {
+        mLocalHistory.pause();
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroyView() {
+        mLocalHistory.detach();
+        super.onDestroyView();
+    }
+
+    protected boolean isHistoryPlaylist() {
+        if (mGridAdapter == null || mGridAdapter.size() == 0) return false;
+        Object first = mGridAdapter.get(0);
+        return first instanceof Video && (((Video) first).belongsToUserPlaylists() || ((Video) first).belongsToSamePlaylistGroup());
     }
 
     protected VideoGroupPresenter getMainPresenter() {
@@ -90,9 +123,9 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
 
     private void setupAdapter() {
         VerticalGridPresenter presenter = new CustomVerticalGridPresenter();
-        presenter.setNumberOfColumns(
-                GridFragmentHelper.getMaxColsNum(getContext(), isShorts() ? R.dimen.shorts_card_width : R.dimen.card_width, mVideoGridScale)
-        );
+        mHistoryColumns = Math.max(1, GridFragmentHelper.getMaxColsNum(getContext(),
+                isShorts() ? R.dimen.shorts_card_width : R.dimen.card_width, mVideoGridScale));
+        presenter.setNumberOfColumns(mHistoryColumns);
         presenter.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
         setGridPresenter(presenter);
 
@@ -153,6 +186,7 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
         // Smooth remove animation
         if (action == VideoGroup.ACTION_REMOVE || action == VideoGroup.ACTION_REMOVE_AUTHOR) {
             updateInt(group);
+            mLocalHistory.schedule();
             return;
         }
 
@@ -161,6 +195,7 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
         updateInt(group);
 
         freeze(false);
+        mLocalHistory.schedule();
     }
 
     private void updateInt(VideoGroup group) {
@@ -225,6 +260,7 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
 
     @Override
     public void clear() {
+        if (mLocalHistory != null) mLocalHistory.reset();
         if (mGridAdapter != null) {
             // Fix: Invalid item position -1(-1). Item count:84 androidx.leanback.widget.VerticalGridView
             freeze(true);
@@ -279,6 +315,7 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
         public void onItemSelected(Presenter.ViewHolder itemViewHolder, Object item,
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             if (item instanceof Video) {
+                mLocalHistory.schedule();
                 mBackgroundManager.setBackgroundFrom((Video) item);
 
                 mMainPresenter.onVideoItemSelected((Video) item);

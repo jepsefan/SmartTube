@@ -53,6 +53,9 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
     private int mSelectedItemIndex2 = -1;
     private Video mSelectedItem1;
     private float mVideoGridScale;
+    private LocalHistoryWindow mLocalHistory;
+    private int mHistoryColumns = 1;
+    private int mHistoryPosition;
     private final Runnable mRestore1Task = this::restorePosition1;
 
     @Override
@@ -62,6 +65,7 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
         mMainPresenter = getMainPresenter();
         mCardPresenter1 = new ChannelCardPresenter();
         mCardPresenter2 = new VideoCardPresenter();
+        mLocalHistory = new LocalHistoryWindow(this, () -> LocalHistoryWindow.grid(mGridAdapter2, mHistoryPosition, mHistoryColumns, false), mCardPresenter2);
         mBackgroundManager = ((LeanbackActivity) getActivity()).getBackgroundManager();
         mVideoGridScale = MainUIData.instance(getActivity()).getVideoGridScale();
 
@@ -79,6 +83,25 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
         super.onViewCreated(view, savedInstanceState);
 
         removePadding();
+        mLocalHistory.attach(view);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        mLocalHistory.resume();
+    }
+
+    @Override
+    public void onPause() {
+        mLocalHistory.pause();
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroyView() {
+        mLocalHistory.detach();
+        super.onDestroyView();
     }
 
     @Override
@@ -143,12 +166,14 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
             // Smooth remove animation
             if (action == VideoGroup.ACTION_REMOVE) {
                 updateGroup2(group);
+                mLocalHistory.schedule();
                 return;
             }
 
             freeze2(true);
             updateGroup2(group);
             freeze2(false);
+            mLocalHistory.schedule();
         }
     }
 
@@ -222,7 +247,8 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
         VerticalGridPresenter presenter2 = new CustomVerticalGridPresenter(R.layout.lb_vertical_grid2, R.id.browse_grid2);
         presenter2.enableChildRoundedCorners(getMainUIData().isUiTweakEnabled(MainUIData.UI_TWEAK_ROUNDED_CORNERS));
         int maxColsNum = GridFragmentHelper.getMaxColsNum(getContext(), R.dimen.card_width, mVideoGridScale);
-        presenter2.setNumberOfColumns(Math.max(maxColsNum, 1) - 1);
+        mHistoryColumns = Math.max(1, maxColsNum - 1);
+        presenter2.setNumberOfColumns(mHistoryColumns);
 
         setGridPresenter1(presenter1);
         setGridPresenter2(presenter2);
@@ -327,6 +353,8 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
     }
 
     private void clear2() {
+        if (mLocalHistory != null) mLocalHistory.reset();
+        mHistoryPosition = 0;
         if (mGridAdapter2 != null) {
             mGridAdapter2.clear();
         }
@@ -448,6 +476,8 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
         public void onItemSelected(Presenter.ViewHolder itemViewHolder, Object item,
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             if (item instanceof Video) {
+                mHistoryPosition = Math.max(0, mGridAdapter2.indexOf((Video) item));
+                mLocalHistory.schedule();
                 mBackgroundManager.setBackgroundFrom((Video) item);
 
                 checkScrollEnd((Video) item);
