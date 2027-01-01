@@ -1,15 +1,15 @@
-name: Build Debug APK
+name: Build SmartTube History APK
 
 on:
-  push:
-    branches: [ "master" ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      HAS_SIGNING_KEY: ${{ secrets.SIGNING_KEY != '' }}
       HAS_VT_KEY: ${{ secrets.VIRUS_TOTAL_API_KEY != '' }}
 
     steps:
@@ -25,27 +25,26 @@ jobs:
           distribution: 'temurin'
           cache: 'gradle'
 
-      - name: Update Version Name
-        id: get_version
+      - name: Configure History signing
+        env:
+          HISTORY_KEYSTORE_BASE64: ${{ secrets.HISTORY_KEYSTORE_BASE64 }}
+        shell: bash
         run: |
-          # Keep the original code to make the nightly and original builds interchangeable
-          sed -i "s/versionName \"\(.*\)\"/versionName \"\1-nightly-${{ github.run_number }}\"/" smarttubetv/build.gradle
-          echo "VERSION_NAME=$(grep "versionName" smarttubetv/build.gradle | head -n 1 | awk -F'"' '{print $2}')" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          if [[ -z "$HISTORY_KEYSTORE_BASE64" ]]; then
+            echo "::error::HISTORY_KEYSTORE_BASE64 is missing"
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$HISTORY_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/history.jks"
+          keytool -list -keystore "$RUNNER_TEMP/history.jks" -storepass android -alias androiddebugkey >/dev/null
+          printf 'storeFile=%s\nstorePassword=android\nkeyAlias=androiddebugkey\nkeyPassword=android\n' "$RUNNER_TEMP/history.jks" > keystore.properties
 
-      - name: Configure Build Signing
-        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
-        run: |
-          echo "storePassword=${{ secrets.KEY_STORE_PASSWORD }}" > keystore.properties
-          echo "keyAlias=${{ secrets.ALIAS }}" >> keystore.properties
-          echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> keystore.properties
-          echo "storeFile=${{ github.workspace }}/key.jks" >> keystore.properties
-          echo "${{ secrets.SIGNING_KEY }}" | base64 --decode > ${{ github.workspace }}/key.jks
-    
       - name: Grant Gradle permissions
         run: chmod +x gradlew
 
       - name: Lint with Gradle
-        run: ./gradlew lintStbetaRelease
+        run: ./gradlew :smarttubetv:lintStfdroidRelease
 
       - name: Upload Lint Report
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -56,7 +55,22 @@ jobs:
           if-no-files-found: warn
 
       - name: Build with Gradle
-        run: ./gradlew clean assembleStbetaRelease
+        run: ./gradlew :smarttubetv:assembleStfdroidRelease
+
+      - name: Verify APK signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          apksigner=$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -n "$apksigner"
+          shopt -s nullglob
+          apks=(smarttubetv/build/outputs/apk/stfdroid/release/*.apk)
+          test "${#apks[@]}" -gt 0
+          expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/history.jks" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          for apk in "${apks[@]}"; do
+            actual=$("$apksigner" verify --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
+            test "$actual" = "$expected"
+          done
 
       - name: VirusTotal Scan
         if: ${{ env.HAS_VT_KEY == 'true' }}
@@ -65,7 +79,7 @@ jobs:
         with:
           vt_api_key: ${{ secrets.VIRUS_TOTAL_API_KEY }}
           files: |
-            ./smarttubetv/build/outputs/apk/stbeta/release/*.apk
+            ./smarttubetv/build/outputs/apk/stfdroid/release/*.apk
           request_rate: 4
 
       - name: VirusTotal Summary
@@ -78,7 +92,7 @@ jobs:
           echo "| Artifact Name | VirusTotal Status | Detailed Report |" >> $GITHUB_STEP_SUMMARY
           echo "| :--- | :--- | :--- |" >> $GITHUB_STEP_SUMMARY
 
-          for apk in ./smarttubetv/build/outputs/apk/stbeta/release/*.apk; do
+          for apk in ./smarttubetv/build/outputs/apk/stfdroid/release/*.apk; do
             filename=$(basename "$apk")
             sha256=$(sha256sum "$apk" | awk '{print $1}')
 
@@ -92,27 +106,31 @@ jobs:
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: SmartTube_${{ steps.get_version.outputs.VERSION_NAME }}_arm64
-          path: ./smarttubetv/build/outputs/apk/stbeta/release/*_arm64-v8a.apk
+          name: SmartTube_History_${{ github.run_number }}_arm64
+          path: ./smarttubetv/build/outputs/apk/stfdroid/release/*_arm64-v8a.apk
           if-no-files-found: error
 
       - name: Upload ARMv7 APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: SmartTube_${{ steps.get_version.outputs.VERSION_NAME }}_armeabi-v7a
-          path: ./smarttubetv/build/outputs/apk/stbeta/release/*_armeabi-v7a.apk
+          name: SmartTube_History_${{ github.run_number }}_armeabi-v7a
+          path: ./smarttubetv/build/outputs/apk/stfdroid/release/*_armeabi-v7a.apk
           if-no-files-found: error
 
       - name: Upload Universal APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: SmartTube_${{ steps.get_version.outputs.VERSION_NAME }}_universal
-          path: ./smarttubetv/build/outputs/apk/stbeta/release/*_universal.apk
+          name: SmartTube_History_${{ github.run_number }}_universal
+          path: ./smarttubetv/build/outputs/apk/stfdroid/release/*_universal.apk
           if-no-files-found: error
 
       - name: Upload x86 APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: SmartTube_${{ steps.get_version.outputs.VERSION_NAME }}_x86
-          path: ./smarttubetv/build/outputs/apk/stbeta/release/*_x86.apk
+          name: SmartTube_History_${{ github.run_number }}_x86
+          path: ./smarttubetv/build/outputs/apk/stfdroid/release/*_x86.apk
           if-no-files-found: error
+
+      - name: Remove signing files
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/history.jks"
