@@ -21,6 +21,9 @@ import com.bumptech.glide.request.target.Target;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepository;
+import java.lang.ref.WeakReference;
+import java.util.WeakHashMap;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.ClickbaitRemover;
 import com.liskovsoft.smartyoutubetv2.tv.R;
@@ -43,6 +46,7 @@ public class VideoCardPresenter extends LongClickPresenter {
     private int mThumbQuality;
     private int mWidth;
     private int mHeight;
+    private final WeakHashMap<ComplexImageCardView, Object> mHistoryBindings = new WeakHashMap<>();
 
     @Override
     public ViewHolder onCreateViewHolder(ViewGroup parent) {
@@ -129,6 +133,19 @@ public class VideoCardPresenter extends LongClickPresenter {
         cardView.setContentText(video.getSecondTitle());
         // Count progress that very close to zero. E.g. when user closed video immediately.
         cardView.setProgress(video.percentWatched > 0 && video.percentWatched < 1 ? 1 : Math.round(video.percentWatched));
+        Object binding = new Object();
+        mHistoryBindings.put(cardView, binding);
+        LocalHistoryRepository history = LocalHistoryRepository.instance(context);
+        if (history != null && history.isEnabled() && video.remoteHistoryProgress < 0 && !video.isLive && !video.isUpcoming) {
+            LocalHistoryRepository.Scope scope = video.localHistoryScope != null ? video.localHistoryScope : history.currentScope();
+            WeakReference<ComplexImageCardView> cardRef = new WeakReference<>(cardView);
+            history.lookup(scope, video.videoId, progress -> {
+                ComplexImageCardView boundCard = cardRef.get();
+                if (boundCard != null && mHistoryBindings.get(boundCard) == binding && progress > 0 && history.isCurrent(scope)) {
+                    boundCard.setLocalHistoryProgress(Math.round(progress));
+                }
+            });
+        }
         cardView.setBadgeText(
                 video.hasNewContent ? context.getString(R.string.badge_new_content) :
                 video.isLive ? context.getString(R.string.badge_live) :
@@ -178,6 +195,9 @@ public class VideoCardPresenter extends LongClickPresenter {
         super.onUnbindViewHolder(viewHolder);
 
         ComplexImageCardView cardView = (ComplexImageCardView) viewHolder.view;
+
+        mHistoryBindings.remove(cardView);
+        cardView.setProgress(0);
 
         // Remove references to images so that the garbage collector can free up memory.
         cardView.setBadgeImage(null);

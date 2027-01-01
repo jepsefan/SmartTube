@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_history_title">Local history</string>
+    <string name="local_history_enable">Enable local history</string>
+    <string name="local_history_description">Store videos watched at least 90%. Blue markers appear when Google has no status. Refresh the video list after changing this setting.</string>
+    <string name="local_history_count">Saved videos</string>
+    <string name="local_history_count_error">Unable to read local history</string>
+</resources>

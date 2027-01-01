@@ -1,6 +1,8 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.widgets.complexcardview;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.os.Build;
 import android.graphics.Color;
 import android.util.AttributeSet;
 import android.view.View;
@@ -28,6 +30,7 @@ public class ComplexImageView extends RelativeLayout {
     private EmbedPlayerView mPreviewPlayer;
     private FrameLayout mPreviewContainer;
     private ProgressBar mProgressBar;
+    private ColorStateList mOriginalProgressTint;
     private TextView mBadgeText;
     private ViewGroup mProgressContainer;
     private int mPreviewWidth;
@@ -57,6 +60,7 @@ public class ComplexImageView extends RelativeLayout {
         mMainImage = findViewById(R.id.main_image);
         mBadgeText = findViewById(R.id.extra_text_badge);
         mProgressBar = findViewById(R.id.clip_progress);
+        if (mProgressBar != null && Build.VERSION.SDK_INT >= 21) mOriginalProgressTint = mProgressBar.getProgressTintList();
         mProgressContainer = findViewById(R.id.clip_info);
         mPreviewContainer = findViewById(R.id.preview_container);
     }
@@ -116,8 +120,15 @@ public class ComplexImageView extends RelativeLayout {
      * Sets the progress.
      */
     public void setProgress(int percent) {
+        setProgress(percent, false);
+    }
+
+    public void setProgress(int percent, boolean local) {
         if (mProgressBar == null) {
             return;
+        }
+        if (Build.VERSION.SDK_INT >= 21) {
+            mProgressBar.setProgressTintList(local ? ColorStateList.valueOf(0xFF2196F3) : mOriginalProgressTint);
         }
         if (percent > 0) {
             mProgressBar.setProgress(percent);

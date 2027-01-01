@@ -21,6 +21,7 @@
 
 ## Persistent watch history (planned feature)
 - Preserve Google's explicit playback status as authoritative. Only look up local fallback status when remote status is absent; distinguish absent from explicit zero/reset where the data model allows.
+- The local fallback marker is fixed blue (#2196F3). Cache observed remote progress of at least 90% and retain the last active local profile on logout; do not combine accounts. Never record private playback or previews.
 - Keep existing playback-position cache and resume behavior intact. Store durable history separately, keyed by account/profile and video ID, using indexed SQLite queries.
 - Collect missing-status IDs per loaded batch and query in bounded batches off the UI thread. Avoid N+1 queries, full database scans and unbounded RAM caches. Invalidate cached misses on writes/imports. Prevent stale results after profile changes or card recycling.
 - Support at least 40,000 history entries without automatic eviction. Test larger datasets and low-memory TV devices.

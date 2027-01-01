@@ -66,6 +66,9 @@ public final class Video {
     public String badge;
     public String previewUrl;
     public float percentWatched = -1;
+    // Raw upstream status, separate from the existing local resume cache.
+    public float remoteHistoryProgress = -1;
+    public com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepository.Scope localHistoryScope;
     public int startTimeSeconds;
     public MediaItem mediaItem;
     public MediaItem nextMediaItem;
@@ -152,6 +155,9 @@ public final class Video {
         video.cardImageUrl = item.getCardImageUrl();
         video.author = item.getAuthor();
         video.percentWatched = item.getPercentWatched();
+        video.remoteHistoryProgress = video.percentWatched;
+        com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepository history = com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepository.instance(GlobalPreferences.context());
+        if (history != null) video.localHistoryScope = history.currentScope();
         video.startTimeSeconds = item.getStartTimeSeconds();
         video.badge = item.getBadgeText();
         video.hasNewContent = item.hasNewContent();
@@ -186,6 +192,8 @@ public final class Video {
         video.cardImageUrl = item.cardImageUrl;
         video.author = item.author;
         video.percentWatched = item.percentWatched;
+        video.remoteHistoryProgress = item.remoteHistoryProgress;
+        video.localHistoryScope = item.localHistoryScope;
         video.badge = item.badge;
         video.hasNewContent = item.hasNewContent;
         video.previewUrl = item.previewUrl;
@@ -914,6 +922,7 @@ public final class Video {
 
     public void markNotViewed() {
         percentWatched = 0;
+        remoteHistoryProgress = 0;
         startTimeSeconds = 0;
     }
 

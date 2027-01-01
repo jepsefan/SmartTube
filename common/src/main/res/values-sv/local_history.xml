@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_history_title">Lokal historik</string>
+    <string name="local_history_enable">Aktivera lokal historik</string>
+    <string name="local_history_description">Spara videor som visats till minst 90 %. Blå staplar visas när Google saknar status. Uppdatera videolistan efter en ändring.</string>
+    <string name="local_history_count">Antal sparade videor</string>
+    <string name="local_history_count_error">Det gick inte att läsa lokal historik</string>
+</resources>

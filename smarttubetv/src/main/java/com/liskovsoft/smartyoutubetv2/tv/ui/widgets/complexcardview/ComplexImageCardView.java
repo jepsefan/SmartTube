@@ -90,6 +90,10 @@ public class ComplexImageCardView extends ImageCardView {
         mComplexImageView.setProgress(percent);
     }
 
+    public void setLocalHistoryProgress(int percent) {
+        mComplexImageView.setProgress(percent, true);
+    }
+
     @Override
     public void setSelected(boolean selected) {
         super.setSelected(selected);

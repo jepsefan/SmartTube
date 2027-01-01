@@ -6,6 +6,7 @@ import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepository;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerController;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerUI;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.State;
@@ -35,6 +36,7 @@ public class VideoStateController extends BasePlayerController {
     private boolean mIsPlayBlocked;
     private int mTickleCount;
     private boolean mIncognito;
+    private LocalHistoryRepository.Scope mHistoryScope;
     private final Runnable mUpdateHistory = this::saveState;
     private long mNewVideoTimeMs;
     @Nullable
@@ -77,6 +79,8 @@ public class VideoStateController extends BasePlayerController {
         getPlayerData().setTempVideoFormat(null);
 
         enableIncognitoIfNeeded(item);
+        LocalHistoryRepository history = LocalHistoryRepository.instance(getContext());
+        mHistoryScope = history != null ? history.currentScope() : null;
 
         // Don't do reset on videoLoaded state because this will influences minimized music videos.
         resetPositionIfNeeded(item);
@@ -593,6 +597,10 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
+        LocalHistoryRepository history = LocalHistoryRepository.instance(getContext());
+        if (history != null && !video.isLive && !video.isUpcoming) {
+            history.recordPlayback(mHistoryScope, video.videoId, getPlayer().getPositionMs(), getPlayer().getDurationMs());
+        }
         MediaServiceManager.instance().updateHistory(video, Math.max(getPlayer().getPositionMs(), 3_000)); // 0 == fully watched
     }
 
