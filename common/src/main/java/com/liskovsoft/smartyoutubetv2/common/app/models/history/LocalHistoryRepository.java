@@ -16,6 +16,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -118,13 +120,12 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
 
     public void observePage(Scope captured, List<MediaItem> items) {
         if (!isCurrent(captured) || !captured.signedIn || items == null) return;
-        Map<String, Float> entries = new HashMap<>();
+        Set<String> entries = new HashSet<>();
         for (MediaItem item : items) {
             if (item == null || item.isLive() || item.isUpcoming()) continue;
             float progress = item.getPercentWatched();
             if (valid(item.getVideoId(), progress)) {
-                Float previous = entries.get(item.getVideoId());
-                if (previous == null || previous < progress) entries.put(item.getVideoId(), progress);
+                entries.add(item.getVideoId());
             }
         }
         record(captured, entries);
@@ -134,8 +135,8 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
         if (!isCurrent(captured) || durationMs <= 0 || positionMs <= 0) return;
         float progress = Math.min(100f, positionMs * 100f / durationMs);
         if (valid(id, progress)) {
-            Map<String, Float> entries = new HashMap<>();
-            entries.put(id, progress);
+            Set<String> entries = new HashSet<>();
+            entries.add(id);
             record(captured, entries);
         }
     }
@@ -146,19 +147,18 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
 
     private String cacheKey(Scope captured, String id) { return captured.key + ":" + id; }
 
-    private synchronized void record(Scope captured, Map<String, Float> entries) {
+    private synchronized void record(Scope captured, Set<String> entries) {
         if (!isCurrent(captured) || entries.isEmpty()) return;
         worker.execute(() -> {
             try {
-                Map<String, Float> updates = new HashMap<>();
-                for (Map.Entry<String, Float> entry : entries.entrySet()) {
-                    Float old = cache.get(cacheKey(captured, entry.getKey()));
-                    if (old == null || old < entry.getValue()) updates.put(entry.getKey(), entry.getValue());
+                Set<String> updates = new HashSet<>();
+                for (String id : entries) {
+                    Float old = cache.get(cacheKey(captured, id));
+                    if (old == null || old <= 0) updates.add(id);
                 }
                 if (updates.isEmpty()) return;
                 database.record(captured.key, updates);
-                // Re-read on demand; the database may contain a higher value than the incoming one.
-                for (String id : updates.keySet()) cache.remove(cacheKey(captured, id));
+                for (String id : updates) cache.put(cacheKey(captured, id), 100f);
             } catch (RuntimeException error) {
                 Log.w(TAG, "Local history write failed");
             }

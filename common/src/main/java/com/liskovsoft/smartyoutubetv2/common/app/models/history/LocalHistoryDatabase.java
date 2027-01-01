@@ -17,36 +17,38 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
     private static final int BATCH_SIZE = 400;
 
     public LocalHistoryDatabase(Context context) {
-        super(context.getApplicationContext(), "local_watch_history.db", null, 1);
+        super(context.getApplicationContext(), "local_watch_history.db", null, 2);
     }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE history (profile TEXT NOT NULL, video_id TEXT NOT NULL, " +
-                "progress REAL, watched_at INTEGER NOT NULL, PRIMARY KEY(profile, video_id))");
+                "watched_at INTEGER NOT NULL, PRIMARY KEY(profile, video_id))");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion == 1 && newVersion == 2) {
+            // SQLiteOpenHelper wraps the migration in a transaction. Preserve every marker and timestamp.
+            db.execSQL("ALTER TABLE history RENAME TO history_v1");
+            onCreate(db);
+            db.execSQL("INSERT INTO history(profile,video_id,watched_at) SELECT profile,video_id,watched_at FROM history_v1");
+            db.execSQL("DROP TABLE history_v1");
+            return;
+        }
         throw new IllegalStateException("Missing local history database migration");
     }
 
-    public void record(String profile, Map<String, Float> entries) {
+    public void record(String profile, Collection<String> entries) {
         if (profile == null || entries.isEmpty()) return;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            for (Map.Entry<String, Float> entry : entries.entrySet()) {
-                String id = entry.getKey();
-                Float progress = entry.getValue();
-                if (id == null || !id.matches("[A-Za-z0-9_-]{11}") ||
-                        progress == null || Float.isNaN(progress) || progress < 90 || progress > 100) continue;
-                long now = System.currentTimeMillis();
-                db.execSQL("INSERT OR IGNORE INTO history(profile,video_id,progress,watched_at) VALUES(?,?,?,?)",
-                        new Object[]{profile, id, progress, now});
-                db.execSQL("UPDATE history SET progress=?, watched_at=MIN(watched_at,?) WHERE profile=? AND video_id=? " +
-                        "AND (progress IS NULL OR progress < ?)",
-                        new Object[]{progress, now, profile, id, progress});
+            long now = System.currentTimeMillis();
+            for (String id : entries) {
+                if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) continue;
+                db.execSQL("INSERT OR IGNORE INTO history(profile,video_id,watched_at) VALUES(?,?,?)",
+                        new Object[]{profile, id, now});
             }
             db.setTransactionSuccessful();
         } finally {
@@ -61,7 +63,7 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         for (int offset = 0; offset < keys.size(); offset += BATCH_SIZE) {
             int end = Math.min(offset + BATCH_SIZE, keys.size());
-            StringBuilder query = new StringBuilder("SELECT video_id, progress FROM history WHERE profile=? AND video_id IN (");
+            StringBuilder query = new StringBuilder("SELECT video_id FROM history WHERE profile=? AND video_id IN (");
             String[] args = new String[end - offset + 1];
             args[0] = profile;
             for (int i = offset; i < end; i++) {
@@ -72,7 +74,7 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
             query.append(')');
             try (Cursor cursor = db.rawQuery(query.toString(), args)) {
                 while (cursor.moveToNext()) {
-                    result.put(cursor.getString(0), cursor.isNull(1) ? 100f : cursor.getFloat(1));
+                    result.put(cursor.getString(0), 100f); // Full seen marker, not actual playback progress.
                 }
             }
         }
@@ -90,25 +92,21 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
         ImportResult result = new ImportResult();
         db.beginTransaction();
         try (android.database.sqlite.SQLiteStatement insert = db.compileStatement(
-                "INSERT OR IGNORE INTO history(profile,video_id,progress,watched_at) VALUES(?,?,?,?)")) {
+                "INSERT OR IGNORE INTO history(profile,video_id,watched_at) VALUES(?,?,?)")) {
             long now = System.currentTimeMillis();
-            TakeoutReader.read(input, format, (id, progress, recordedAt) -> {
+            TakeoutReader.read(input, format, (id, recordedAt) -> {
                 check.check();
                 if (id == null) { result.invalid++; return; }
                 insert.clearBindings();
                 insert.bindString(1, profile);
                 insert.bindString(2, id);
-                if (progress == null) insert.bindNull(3); else insert.bindDouble(3, progress);
                 long timestamp = recordedAt > 0 && recordedAt <= now ? recordedAt : now;
-                insert.bindLong(4, timestamp);
+                insert.bindLong(3, timestamp);
                 if (insert.executeInsert() == -1) {
                     result.existing++;
                     if (recordedAt > 0 && recordedAt <= now) db.execSQL(
                             "UPDATE history SET watched_at=MIN(watched_at,?) WHERE profile=? AND video_id=? AND watched_at>?",
                             new Object[]{recordedAt, profile, id, recordedAt});
-                    if (progress != null) db.execSQL(
-                            "UPDATE history SET progress=? WHERE profile=? AND video_id=? AND (progress IS NULL OR progress < ?)",
-                            new Object[]{progress, profile, id, progress});
                 } else result.added++;
             }, check);
             check.check();
