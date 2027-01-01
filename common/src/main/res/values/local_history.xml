@@ -5,4 +5,11 @@
     <string name="local_history_description">Store videos watched at least 90%. Blue markers appear when Google has no status. Refresh the video list after changing this setting.</string>
     <string name="local_history_count">Saved videos</string>
     <string name="local_history_count_error">Unable to read local history</string>
+    <string name="local_history_import">Import Google Takeout</string>
+    <string name="local_history_import_starting">Starting local import…</string>
+    <string name="local_history_import_ready">Scan the QR code with your phone on the same trusted Wi-Fi network.\n%1$s</string>
+    <string name="local_history_import_running">Importing history…</string>
+    <string name="local_history_import_result">Import complete\nNew videos: %1$d\nAlready saved: %2$d\nInvalid entries: %3$d\nTotal: %4$d</string>
+    <string name="local_history_import_failed">Import failed, expired or cancelled. Start a new import.</string>
+    <string name="local_history_import_enable_first">Enable local history before importing.</string>
 </resources>

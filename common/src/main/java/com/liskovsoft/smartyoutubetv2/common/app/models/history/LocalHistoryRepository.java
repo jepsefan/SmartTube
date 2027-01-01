@@ -221,6 +221,23 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
         });
     }
 
+    public LocalHistoryDatabase.ImportResult importTakeout(Scope captured, java.io.InputStream input,
+            String format, java.util.concurrent.atomic.AtomicBoolean cancelled) throws Exception {
+        if (!isCurrent(captured)) throw new java.io.IOException("Profile unavailable");
+        java.util.concurrent.Future<LocalHistoryDatabase.ImportResult> future = worker.submit(() -> {
+            TakeoutReader.Check check = () -> {
+                if (cancelled.get() || !isCurrent(captured) || Thread.currentThread().isInterrupted())
+                    throw new java.io.IOException("Import cancelled");
+            };
+            check.check();
+            LocalHistoryDatabase.ImportResult result = database.importTakeout(captured.key, input, format, check);
+            cache.evictAll();
+            return result;
+        });
+        try { return future.get(); }
+        catch (InterruptedException interrupted) { cancelled.set(true); future.cancel(true); throw interrupted; }
+    }
+
     public void count(CountCallback callback) {
         Scope captured = scope;
         if (captured == null || captured.key == null) { main.post(() -> callback.onResult(0)); return; }

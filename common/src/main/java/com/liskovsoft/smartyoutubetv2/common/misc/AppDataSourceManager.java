@@ -50,10 +50,6 @@ public class AppDataSourceManager {
                 context.getString(R.string.settings_language_country), () -> LanguageSettingsPresenter.instance(context).show(), R.drawable.settings_language));
         settingItems.add(new SettingsItem(
                 context.getString(R.string.settings_general), () -> GeneralSettingsPresenter.instance(context).show(), R.drawable.settings_app));
-        if ("app.smarttube.fdroid".equals(context.getPackageName())) {
-            settingItems.add(new SettingsItem(context.getString(R.string.local_history_title),
-                    () -> LocalHistorySettingsPresenter.show(context), R.drawable.settings_backup));
-        }
         settingItems.add(new SettingsItem(
                 context.getString(R.string.settings_main_ui), () -> MainUISettingsPresenter.instance(context).show(), R.drawable.settings_main_ui));
         settingItems.add(new SettingsItem(
@@ -72,6 +68,11 @@ public class AppDataSourceManager {
                 context.getString(R.string.dearrow_provider), () -> DeArrowSettingsPresenter.instance(context).show(), R.drawable.settings_dearrow));
         settingItems.add(new SettingsItem(
                 context.getString(R.string.app_backup_restore), () -> BackupSettingsPresenter.instance(context).show(), R.drawable.settings_backup));
+
+        if ("app.smarttube.fdroid".equals(context.getPackageName())) {
+            settingItems.add(new SettingsItem(context.getString(R.string.local_history_title),
+                    () -> LocalHistorySettingsPresenter.show(context), R.drawable.settings_local_history));
+        }
 
         if (Helpers.equalsAny(context.getPackageName(), Utils.KNOWN_PACKAGES)) {
             settingItems.add(new SettingsItem(

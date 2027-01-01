@@ -5,4 +5,11 @@
     <string name="local_history_description">Spara videor som visats till minst 90 %. Blå staplar visas när Google saknar status. Uppdatera videolistan efter en ändring.</string>
     <string name="local_history_count">Antal sparade videor</string>
     <string name="local_history_count_error">Det gick inte att läsa lokal historik</string>
+    <string name="local_history_import">Importera Google Takeout</string>
+    <string name="local_history_import_starting">Startar lokal import…</string>
+    <string name="local_history_import_ready">Skanna QR-koden med mobilen på samma betrodda Wi-Fi-nätverk.\n%1$s</string>
+    <string name="local_history_import_running">Importerar historik…</string>
+    <string name="local_history_import_result">Import slutförd\nNya videor: %1$d\nRedan sparade: %2$d\nOgiltiga poster: %3$d\nTotalt: %4$d</string>
+    <string name="local_history_import_failed">Importen misslyckades, löpte ut eller avbröts. Starta en ny import.</string>
+    <string name="local_history_import_enable_first">Aktivera lokal historik innan du importerar.</string>
 </resources>

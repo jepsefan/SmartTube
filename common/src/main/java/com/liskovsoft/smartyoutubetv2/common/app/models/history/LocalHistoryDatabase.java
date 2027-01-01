@@ -79,6 +79,38 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
         return result;
     }
 
+    public static final class ImportResult {
+        public long added, existing, invalid, total;
+    }
+
+    /** One transaction: cancellation or invalid input leaves existing history intact. */
+    ImportResult importTakeout(String profile, java.io.InputStream input, String format,
+                               TakeoutReader.Check check) throws java.io.IOException {
+        SQLiteDatabase db = getWritableDatabase();
+        ImportResult result = new ImportResult();
+        db.beginTransaction();
+        try (android.database.sqlite.SQLiteStatement insert = db.compileStatement(
+                "INSERT OR IGNORE INTO history(profile,video_id,progress,watched_at) VALUES(?,?,NULL,?)")) {
+            long now = System.currentTimeMillis();
+            TakeoutReader.read(input, format, id -> {
+                check.check();
+                if (id == null) { result.invalid++; return; }
+                insert.clearBindings();
+                insert.bindString(1, profile);
+                insert.bindString(2, id);
+                insert.bindLong(3, now);
+                if (insert.executeInsert() == -1) result.existing++;
+                else result.added++;
+            }, check);
+            check.check();
+            result.total = count(profile);
+            db.setTransactionSuccessful();
+            return result;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     public long count(String profile) {
         if (profile == null) return 0;
         try (Cursor cursor = getReadableDatabase().rawQuery(

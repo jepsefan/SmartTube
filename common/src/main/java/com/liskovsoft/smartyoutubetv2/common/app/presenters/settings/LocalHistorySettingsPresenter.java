@@ -19,6 +19,11 @@ public final class LocalHistorySettingsPresenter {
                     option -> history.setEnabled(option.isSelected()), history.isEnabled()));
             presenter.appendLongTextCategory(context.getString(R.string.local_history_count),
                     UiOptionItem.from(count < 0 ? context.getString(R.string.local_history_count_error) : String.valueOf(count)));
+            presenter.appendSingleButton(UiOptionItem.from(context.getString(R.string.local_history_import),
+                    option -> {
+                        if (history.isEnabled()) LocalHistoryImportDialog.show(context, history);
+                        else android.widget.Toast.makeText(context, R.string.local_history_import_enable_first, android.widget.Toast.LENGTH_LONG).show();
+                    }));
             presenter.showDialog(context.getString(R.string.local_history_title));
         });
     }
