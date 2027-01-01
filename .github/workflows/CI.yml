@@ -67,9 +67,21 @@ jobs:
           apks=(smarttubetv/build/outputs/apk/stfdroid/release/*.apk)
           test "${#apks[@]}" -gt 0
           expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/history.jks" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          expected=$(printf '%s' "$expected" | tr '[:upper:]' '[:lower:]')
           for apk in "${apks[@]}"; do
-            actual=$("$apksigner" verify --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
-            test "$actual" = "$expected"
+            echo "Verifying $(basename "$apk")"
+            if ! report=$("$apksigner" verify --verbose --print-certs "$apk" 2>&1); then
+              printf '%s\n' "$report"
+              echo "::error::APK signature verification failed"
+              exit 1
+            fi
+            printf '%s\n' "$report"
+            actual=$(printf '%s\n' "$report" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}' | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::Signing certificate mismatch (expected $expected, actual ${actual:-not found})"
+              exit 1
+            fi
+            echo "Signing certificate matches."
           done
 
       - name: VirusTotal Scan
