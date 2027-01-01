@@ -129,7 +129,7 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
             while (cursor.moveToNext()) {
                 check.check();
                 writer.beginObject();
-                writer.name("smartTubeHistoryVersion").value(1);
+                writer.name("STH").value(1);
                 writer.name("titleUrl").value("https://www.youtube.com/watch?v=" + cursor.getString(0));
                 writer.name("progress");
                 if (cursor.isNull(1)) writer.nullValue(); else writer.value(cursor.getDouble(1));
