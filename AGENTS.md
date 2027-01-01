@@ -7,8 +7,10 @@
 
 ## Fork test builds
 - Use only the existing stfdroid flavor for fork test APKs. Keep its applicationId exactly app.smarttube.fdroid and its display name SmartTube History.
-- Build only :smarttubetv:assembleStfdroidRelease (or :smarttubetv:assembleStfdroidDebug when explicitly needed). Do not use unqualified assemble tasks or build stable/beta APKs for fork testing.
-- Keep upstream ststable and stbeta flavors unchanged. Configure any future fork test CI to select stfdroid only.
+- Build only :smarttubetv:assembleStfdroidRelease using the dedicated History signing key. Debug builds must use that same key if intended for installation over History. Do not use unqualified assemble tasks or build stable/beta APKs for fork testing.
+- Keep upstream ststable and stbeta flavors unchanged. The manual GitHub Actions workflow .github/workflows/CI.yml builds stfdroid only.
+- CI must require HISTORY_KEYSTORE_BASE64, restore the dedicated keystore temporarily, verify APK signatures against its certificate, and clean up signing files. Never silently fall back to a newly generated debug key.
+- For each new distributable test APK, increment the stfdroid-only versionCode by at least one relative to the last distributed build and increment the History suffix of versionName (e.g. 33.08-history1). Set the values before building; retry failed builds with the same version. Do not increment for documentation-only changes or ordinary commits. Preserve monotonic versionCode across upstream updates. Record the successful build version and commit; do not claim a version was built until CI succeeds.
 - The official F-Droid app cannot coexist with this fork under the same package ID; keep test APK signing consistent across upgrades.
 
 ## Persistent watch history (planned feature)
