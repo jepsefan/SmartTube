@@ -48,7 +48,7 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
     private UriBackgroundManager mBackgroundManager;
     private VideoGroupPresenter mMainPresenter;
     private LongClickPresenter mCardPresenter1;
-    private LongClickPresenter mCardPresenter2;
+    private VideoCardPresenter mCardPresenter2;
     private int mSelectedItemIndex1 = -1;
     private int mSelectedItemIndex2 = -1;
     private Video mSelectedItem1;
