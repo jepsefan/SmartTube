@@ -57,7 +57,7 @@ public class VideoCardPresenter extends LongClickPresenter {
     public void setHistoryWindow(LocalHistoryRepository.Scope scope, java.util.Map<String, Boolean> seen) {
         mWindowScope = scope;
         mWindowSeen = seen;
-        for (java.util.Map.Entry<ComplexImageCardView, Video> entry : mHistoryVideos.entrySet()) {
+        for (java.util.Map.Entry<ComplexImageCardView, Video> entry : new java.util.HashMap<>(mHistoryVideos).entrySet()) {
             applyHistoryWindow(entry.getKey(), entry.getValue());
         }
     }

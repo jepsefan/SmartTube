@@ -83,24 +83,24 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
         super.onViewCreated(view, savedInstanceState);
 
         removePadding();
-        mLocalHistory.attach(view);
+        if (mLocalHistory != null) mLocalHistory.attach(view);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        mLocalHistory.resume();
+        if (mLocalHistory != null) mLocalHistory.resume();
     }
 
     @Override
     public void onPause() {
-        mLocalHistory.pause();
+        if (mLocalHistory != null) mLocalHistory.pause();
         super.onPause();
     }
 
     @Override
     public void onDestroyView() {
-        mLocalHistory.detach();
+        if (mLocalHistory != null) mLocalHistory.detach();
         super.onDestroyView();
     }
 
@@ -166,14 +166,14 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
             // Smooth remove animation
             if (action == VideoGroup.ACTION_REMOVE) {
                 updateGroup2(group);
-                mLocalHistory.schedule();
+                if (mLocalHistory != null) mLocalHistory.schedule();
                 return;
             }
 
             freeze2(true);
             updateGroup2(group);
             freeze2(false);
-            mLocalHistory.schedule();
+            if (mLocalHistory != null) mLocalHistory.schedule();
         }
     }
 
@@ -477,7 +477,7 @@ public class MultiVideoGridFragment extends MultiGridFragment implements VideoSe
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             if (item instanceof Video) {
                 mHistoryPosition = Math.max(0, mGridAdapter2.indexOf((Video) item));
-                mLocalHistory.schedule();
+                if (mLocalHistory != null) mLocalHistory.schedule();
                 mBackgroundManager.setBackgroundFrom((Video) item);
 
                 checkScrollEnd((Video) item);

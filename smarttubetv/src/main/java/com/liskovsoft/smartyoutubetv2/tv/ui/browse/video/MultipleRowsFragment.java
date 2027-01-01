@@ -73,24 +73,24 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
     @Override
     public void onViewCreated(android.view.View view, Bundle state) {
         super.onViewCreated(view, state);
-        mLocalHistory.attach(view);
+        if (mLocalHistory != null) mLocalHistory.attach(view);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        mLocalHistory.resume();
+        if (mLocalHistory != null) mLocalHistory.resume();
     }
 
     @Override
     public void onPause() {
-        mLocalHistory.pause();
+        if (mLocalHistory != null) mLocalHistory.pause();
         super.onPause();
     }
 
     @Override
     public void onDestroyView() {
-        mLocalHistory.detach();
+        if (mLocalHistory != null) mLocalHistory.detach();
         super.onDestroyView();
     }
 
@@ -260,7 +260,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
             VideoGroupObjectAdapter adapter = mVideoGroupAdapters.get(group.getId());
             if (adapter != null) {
                 adapter.remove(group);
-                mLocalHistory.schedule();
+                if (mLocalHistory != null) mLocalHistory.schedule();
             }
             return;
         } else if (action == VideoGroup.ACTION_SYNC) {
@@ -269,7 +269,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
                 freeze(true);
                 adapter.sync(group);
                 freeze(false);
-                mLocalHistory.schedule();
+                if (mLocalHistory != null) mLocalHistory.schedule();
             }
             return;
         }
@@ -306,7 +306,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
         }
 
         restorePosition();
-        mLocalHistory.schedule();
+        if (mLocalHistory != null) mLocalHistory.schedule();
     }
 
     private void restorePosition() {
@@ -387,7 +387,7 @@ public abstract class MultipleRowsFragment extends RowsSupportFragment implement
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             if (item instanceof Video) {
                 mHistorySelectedVideo = (Video) item;
-                mLocalHistory.schedule();
+                if (mLocalHistory != null) mLocalHistory.schedule();
                 mBackgroundManager.setBackgroundFrom((Video) item);
 
                 mMainPresenter.onVideoItemSelected((Video) item);

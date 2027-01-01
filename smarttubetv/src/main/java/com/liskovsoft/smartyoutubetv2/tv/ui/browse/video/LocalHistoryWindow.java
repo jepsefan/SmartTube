@@ -54,6 +54,7 @@ public final class LocalHistoryWindow {
     public void attach(View view) {
         detach();
         root = view;
+        if (root == null) return;
         root.getViewTreeObserver().addOnGlobalFocusChangeListener(focus);
         schedule();
     }
@@ -98,11 +99,17 @@ public final class LocalHistoryWindow {
     }
 
     private void run() {
-        if (!resumed || root == null || !root.isShown() || !fragment.isResumed()) return;
+        if (!resumed || root == null || !root.isShown() || !fragment.isResumed() || !fragment.isAdded() || fragment.getView() != root) return;
         LocalHistoryRepository repository = LocalHistoryRepository.instance(fragment.getContext());
         if (repository == null || !repository.isEnabled()) { reset(); return; }
         LocalHistoryRepository.Scope scope = repository.currentScope();
-        List<Video> videos = source.videos();
+        List<Video> videos;
+        try {
+            videos = source.videos();
+        } catch (RuntimeException error) {
+            android.util.Log.w("LocalHistory", "Viewport changed during selection", error);
+            return;
+        }
         if (videos.isEmpty()) return;
         StringBuilder signature = new StringBuilder();
         for (Video v : videos) if (v != null) signature.append(v.videoId).append(':')

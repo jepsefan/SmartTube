@@ -108,25 +108,25 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
     @Override
     public void onViewCreated(android.view.View view, Bundle state) {
         super.onViewCreated(view, state);
-        mLocalHistory.attach(view);
+        if (mLocalHistory != null) mLocalHistory.attach(view);
     }
 
     @Override
     public void onPause() {
-        mLocalHistory.pause();
+        if (mLocalHistory != null) mLocalHistory.pause();
         super.onPause();
     }
 
     @Override
     public void onDestroyView() {
-        mLocalHistory.detach();
+        if (mLocalHistory != null) mLocalHistory.detach();
         super.onDestroyView();
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        mLocalHistory.resume();
+        if (mLocalHistory != null) mLocalHistory.resume();
 
         if (!mIsFragmentCreated) {
             mSearchPresenter.onViewResumed();
@@ -146,7 +146,7 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
         update(group);
 
         freeze(false);
-        mLocalHistory.schedule();
+        if (mLocalHistory != null) mLocalHistory.schedule();
     }
 
     @Override
@@ -275,7 +275,7 @@ public class SearchTagsFragment extends SearchTagsFragmentBase {
     protected void onItemViewSelected(Object item) {
         if (item instanceof Video) {
             mHistorySelectedVideo = (Video) item;
-            mLocalHistory.schedule();
+            if (mLocalHistory != null) mLocalHistory.schedule();
             mSearchPresenter.onVideoItemSelected((Video) item);
             checkScrollEnd((Video) item);
         }
