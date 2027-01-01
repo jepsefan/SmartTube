@@ -44,7 +44,7 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
                 long now = System.currentTimeMillis();
                 db.execSQL("INSERT OR IGNORE INTO history(profile,video_id,progress,watched_at) VALUES(?,?,?,?)",
                         new Object[]{profile, id, progress, now});
-                db.execSQL("UPDATE history SET progress=?, watched_at=? WHERE profile=? AND video_id=? " +
+                db.execSQL("UPDATE history SET progress=?, watched_at=MIN(watched_at,?) WHERE profile=? AND video_id=? " +
                         "AND (progress IS NULL OR progress < ?)",
                         new Object[]{progress, now, profile, id, progress});
             }
@@ -103,8 +103,12 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
                 insert.bindLong(4, timestamp);
                 if (insert.executeInsert() == -1) {
                     result.existing++;
-                    if (progress != null) db.execSQL("UPDATE history SET progress=?, watched_at=? WHERE profile=? AND video_id=? AND (progress IS NULL OR progress < ?)",
-                            new Object[]{progress, timestamp, profile, id, progress});
+                    if (recordedAt > 0 && recordedAt <= now) db.execSQL(
+                            "UPDATE history SET watched_at=MIN(watched_at,?) WHERE profile=? AND video_id=? AND watched_at>?",
+                            new Object[]{recordedAt, profile, id, recordedAt});
+                    if (progress != null) db.execSQL(
+                            "UPDATE history SET progress=? WHERE profile=? AND video_id=? AND (progress IS NULL OR progress < ?)",
+                            new Object[]{progress, profile, id, progress});
                 } else result.added++;
             }, check);
             check.check();

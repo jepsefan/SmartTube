@@ -60,6 +60,7 @@ final class TakeoutReader {
                 boolean backup = false;
                 Double progress = null;
                 long recordedAt = 0;
+                long takeoutTime = 0;
                 json.beginObject();
                 while (json.hasNext()) {
                     String key = json.nextName();
@@ -67,22 +68,33 @@ final class TakeoutReader {
                     else if ("smartTubeHistoryVersion".equals(key) && json.peek() == JsonToken.NUMBER) backup = json.nextInt() == 1;
                     else if ("progress".equals(key) && json.peek() == JsonToken.NUMBER) progress = json.nextDouble();
                     else if ("recordedAt".equals(key) && json.peek() == JsonToken.NUMBER) recordedAt = json.nextLong();
+                    else if ("time".equals(key) && json.peek() == JsonToken.STRING) takeoutTime = TakeoutTimestamp.parseIso(json.nextString());
                     else json.skipValue();
                 }
                 json.endObject();
                 if (progress != null && !(progress >= 90 && progress <= 100)) progress = null;
-                sink.entry(videoId(url), backup ? progress : null, backup ? recordedAt : 0);
+                sink.entry(videoId(url), backup ? progress : null, backup ? recordedAt : takeoutTime);
             }
             json.endArray();
             if (json.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing JSON");
         } else if ("html".equals(format)) {
             // Takeout HTML uses an outer-cell per activity. Only the first video link
             // in that cell is accepted, not channel links or later descriptive links.
-            boolean cell = false, emitted = false, recognized = false;
+            boolean cell = false, recognized = false;
+            String idInCell = null;
+            long dateInCell = 0;
             StringBuilder tag = new StringBuilder();
+            StringBuilder text = new StringBuilder();
             int ch;
             while ((ch = reader.read()) != -1) {
-                if (ch != '<') continue;
+                if (ch != '<') {
+                    if (cell && text.length() < MAX_TAG) text.append((char)ch);
+                    continue;
+                }
+                if (cell && text.length() > 0) {
+                    if (idInCell != null && dateInCell == 0) dateInCell = TakeoutTimestamp.parseHtml(text.toString());
+                    text.setLength(0);
+                }
                 tag.setLength(0);
                 int quote = 0;
                 while ((ch = reader.read()) != -1) {
@@ -94,19 +106,22 @@ final class TakeoutReader {
                 String value = tag.toString();
                 String lower = value.toLowerCase(Locale.ROOT);
                 if (lower.startsWith("div ") && lower.contains("outer-cell")) {
-                    if (cell && !emitted) sink.entry(null, null, 0);
-                    cell = true; emitted = false; recognized = true;
-                } else if (cell && !emitted && (lower.startsWith("a ") || lower.startsWith("a\t"))) {
+                    if (cell) sink.entry(idInCell, null, dateInCell);
+                    cell = true; idInCell = null; dateInCell = 0; recognized = true;
+                } else if (cell && idInCell == null && (lower.startsWith("a ") || lower.startsWith("a\t"))) {
                     Matcher matcher = HREF.matcher(value);
                     if (matcher.find()) {
                         String href = matcher.group(1) != null ? matcher.group(1) : matcher.group(2) != null ? matcher.group(2) : matcher.group(3);
                         String id = videoId(href.replace("&amp;", "&").replace("&#38;", "&").replace("&#x26;", "&"));
-                        if (id != null) { sink.entry(id, null, 0); emitted = true; }
+                        if (id != null) idInCell = id;
                     }
                 }
                 check.check();
             }
-            if (cell && !emitted) sink.entry(null, null, 0);
+            if (cell) {
+                if (idInCell != null && dateInCell == 0) dateInCell = TakeoutTimestamp.parseHtml(text.toString());
+                sink.entry(idInCell, null, dateInCell);
+            }
             if (!recognized) throw new IOException("Not a supported Takeout history HTML file");
         } else throw new IOException("Unsupported format");
     }
