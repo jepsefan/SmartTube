@@ -14,6 +14,7 @@ public final class HistoryImportServer implements Closeable {
     private final LocalHistoryRepository repository;
     private final LocalHistoryRepository.Scope scope;
     private final Listener listener;
+    private final boolean export;
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private final String token;
     private volatile ServerSocket server;
@@ -24,9 +25,11 @@ public final class HistoryImportServer implements Closeable {
         void importing();
         void finished(LocalHistoryDatabase.ImportResult result);
         void failed();
+        void exported(long count);
     }
 
-    public HistoryImportServer(LocalHistoryRepository repository, Listener listener) {
+    public HistoryImportServer(LocalHistoryRepository repository, Listener listener, boolean export) {
+        this.export = export;
         this.repository = repository;
         this.scope = repository.currentScope();
         this.listener = listener;
@@ -43,7 +46,7 @@ public final class HistoryImportServer implements Closeable {
             try {
                 while (!cancelled.get()) {
                     Thread.sleep(1000);
-                    if (SystemClock.elapsedRealtime() - lastActivity >= TIMEOUT || !repository.isCurrent(scope)) {
+                    if (SystemClock.elapsedRealtime() - lastActivity >= TIMEOUT || !(export ? repository.isProfileCurrent(scope) : repository.isCurrent(scope))) {
                         close(); listener.failed(); return;
                     }
                 }
@@ -116,7 +119,25 @@ public final class HistoryImportServer implements Closeable {
         String path = "/" + token;
         if ("GET".equals(parts[0]) && path.equals(parts[1])) {
             lastActivity = SystemClock.elapsedRealtime();
-            reply(output,200,"text/html",page(path)); return false;
+            reply(output,200,"text/html",export ? exportPage(path) : page(path)); return false;
+        }
+        if (export) {
+            if (!"GET".equals(parts[0]) || !(path + "/download").equals(parts[1]) || !repository.isProfileCurrent(scope)) {
+                reply(output,403,"text/plain","Forbidden"); return false;
+            }
+            lastActivity = SystemClock.elapsedRealtime();
+            listener.importing();
+            try {
+                output.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Disposition: attachment; filename=\"smarttube-history.json\"\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n\r\n").getBytes("US-ASCII"));
+                long count = repository.exportHistory(scope, new FilterOutputStream(output) {
+                    @Override public void write(byte[] b, int off, int len) throws IOException {
+                        out.write(b,off,len); lastActivity = SystemClock.elapsedRealtime();
+                    }
+                }, cancelled);
+                output.flush();
+                listener.exported(count);
+            } catch (Exception error) { if (!cancelled.get()) listener.failed(); }
+            return true;
         }
         if (!"POST".equals(parts[0]) || !parts[1].startsWith(path + "/") ||
                 !origin.equals(headers.get("origin")) || !"application/octet-stream".equals(headers.get("content-type")) ||
@@ -175,6 +196,13 @@ public final class HistoryImportServer implements Closeable {
                 "\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n"+
                 "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\n\r\n";
         output.write(headers.getBytes("US-ASCII")); output.write(data); output.flush();
+    }
+
+    private static String exportPage(String path) {
+        return "<!doctype html><html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"+
+            "<title>SmartTube History</title><style>body{font:18px system-ui;max-width:520px;margin:40px auto;padding:16px;background:#151515;color:white}a{display:inline-block;padding:14px;background:#2196f3;color:white;border-radius:8px;text-decoration:none}</style>"+
+            "<h1>SmartTube History</h1><p id=hint>Download your local history backup.</p><a id=b href='"+path+"/download' download>Download JSON</a>"+
+            "<script>if(navigator.language.startsWith('sv')){document.getElementById('hint').textContent='Ladda ner en säkerhetskopia av din lokala historik.';document.getElementById('b').textContent='Ladda ner JSON';}</script></html>";
     }
 
     private static String page(String path) {

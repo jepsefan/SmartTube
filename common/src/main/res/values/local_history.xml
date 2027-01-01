@@ -17,4 +17,10 @@
     <string name="local_history_delete">Delete</string>
     <string name="local_history_clear_done">Local history cleared. Deleted videos: %1$d. Refresh the video list.</string>
     <string name="local_history_clear_failed">Unable to clear local history. The profile may have changed.</string>
+    <string name="local_history_export">Export local history</string>
+    <string name="local_history_export_starting">Starting export…</string>
+    <string name="local_history_export_ready">Scan the QR code on the same trusted network to download your backup.\n%1$s</string>
+    <string name="local_history_export_running">Exporting history…</string>
+    <string name="local_history_export_result">Export complete. Videos: %1$d</string>
+    <string name="local_history_export_failed">Export failed or expired. Start a new export.</string>
 </resources>

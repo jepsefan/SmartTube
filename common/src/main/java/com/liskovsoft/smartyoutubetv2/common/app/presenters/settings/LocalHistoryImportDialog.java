@@ -21,7 +21,8 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.history.LocalHistoryRepo
 final class LocalHistoryImportDialog {
     private LocalHistoryImportDialog() {}
 
-    static void show(Context context, LocalHistoryRepository repository) {
+    static void show(Context context, LocalHistoryRepository repository, boolean export) {
+        if (LocalHistoryModal.isActive()) return;
         Handler main = new Handler(Looper.getMainLooper());
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -30,19 +31,19 @@ final class LocalHistoryImportDialog {
         layout.setPadding(padding,padding,padding,padding);
         TextView message = new TextView(context);
         message.setGravity(Gravity.CENTER);
-        message.setText(R.string.local_history_import_starting);
+        message.setText(export ? R.string.local_history_export_starting : R.string.local_history_import_starting);
         ImageView qr = new ImageView(context);
         int size = (int)(200 * context.getResources().getDisplayMetrics().density);
         layout.addView(message);
         layout.addView(qr,new LinearLayout.LayoutParams(size,size));
         AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(R.string.local_history_import)
+                .setTitle(export ? R.string.local_history_export : R.string.local_history_import)
                 .setView(layout).setNegativeButton(android.R.string.cancel,null).create();
         HistoryImportServer server = new HistoryImportServer(repository,new HistoryImportServer.Listener() {
             @Override public void ready(String url) {
                 main.post(() -> {
                     if (!dialog.isShowing()) return;
-                    message.setText(context.getString(R.string.local_history_import_ready,url));
+                    message.setText(context.getString(export ? R.string.local_history_export_ready : R.string.local_history_import_ready,url));
                     try {
                         BitMatrix matrix = new MultiFormatWriter().encode(url,BarcodeFormat.QR_CODE,320,320);
                         Bitmap image = Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888);
@@ -53,7 +54,7 @@ final class LocalHistoryImportDialog {
                     } catch(Exception error) { qr.setVisibility(android.view.View.GONE); }
                 });
             }
-            @Override public void importing() { main.post(() -> { if(dialog.isShowing()) { qr.setVisibility(android.view.View.GONE); message.setText(R.string.local_history_import_running); } }); }
+            @Override public void importing() { main.post(() -> { if(dialog.isShowing()) { qr.setVisibility(android.view.View.GONE); message.setText(export ? R.string.local_history_export_running : R.string.local_history_import_running); } }); }
             @Override public void finished(LocalHistoryDatabase.ImportResult result) {
                 main.post(() -> { if(dialog.isShowing()) {
                     qr.setVisibility(android.view.View.GONE);
@@ -61,10 +62,15 @@ final class LocalHistoryImportDialog {
                     dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(android.R.string.ok);
                 } });
             }
-            @Override public void failed() { main.post(() -> { if(dialog.isShowing()) { qr.setVisibility(android.view.View.GONE); message.setText(R.string.local_history_import_failed); dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(android.R.string.ok); } }); }
-        });
-        dialog.setOnDismissListener(ignored -> server.close());
-        dialog.show();
-        server.start();
+            @Override public void exported(long count) {
+                main.post(() -> { if(dialog.isShowing()) {
+                    qr.setVisibility(android.view.View.GONE);
+                    message.setText(context.getString(R.string.local_history_export_result,count));
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(android.R.string.ok);
+                } });
+            }
+            @Override public void failed() { main.post(() -> { if(dialog.isShowing()) { qr.setVisibility(android.view.View.GONE); message.setText(export ? R.string.local_history_export_failed : R.string.local_history_import_failed); dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(android.R.string.ok); } }); }
+        }, export);
+        if (LocalHistoryModal.show(dialog, server::close)) server.start();
     }
 }

@@ -17,4 +17,10 @@
     <string name="local_history_delete">Radera</string>
     <string name="local_history_clear_done">Lokal historik rensad. Raderade videor: %1$d. Uppdatera videolistan.</string>
     <string name="local_history_clear_failed">Det gick inte att rensa lokal historik. Profilen kan ha ändrats.</string>
+    <string name="local_history_export">Exportera lokal historik</string>
+    <string name="local_history_export_starting">Startar export…</string>
+    <string name="local_history_export_ready">Skanna QR-koden på samma betrodda nätverk för att ladda ner säkerhetskopian.\n%1$s</string>
+    <string name="local_history_export_running">Exporterar historik…</string>
+    <string name="local_history_export_result">Export slutförd. Antal videor: %1$d</string>
+    <string name="local_history_export_failed">Exporten misslyckades eller löpte ut. Starta en ny export.</string>
 </resources>

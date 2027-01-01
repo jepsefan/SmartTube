@@ -111,6 +111,7 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
         if (previous != null) scope = new Scope(previous.key, previous.signedIn);
     }
     public Scope currentScope() { return scope; }
+    public boolean isProfileCurrent(Scope value) { return value != null && value == scope && value.key != null; }
     public boolean isCurrent(Scope value) {
         return value != null && value == scope && value.key != null && isEnabled();
     }
@@ -260,6 +261,21 @@ public final class LocalHistoryRepository implements MediaServiceManager.Account
             final int result = removed;
             main.post(() -> callback.onResult(result));
         });
+    }
+
+    public long exportHistory(Scope captured, java.io.OutputStream output,
+            java.util.concurrent.atomic.AtomicBoolean cancelled) throws Exception {
+        if (!isProfileCurrent(captured)) throw new java.io.IOException("Profile unavailable");
+        java.util.concurrent.Future<Long> future = worker.submit(() -> {
+            TakeoutReader.Check check = () -> {
+                if (cancelled.get() || !isProfileCurrent(captured) || Thread.currentThread().isInterrupted())
+                    throw new java.io.IOException("Export cancelled");
+            };
+            check.check();
+            return database.exportProfile(captured.key, output, check);
+        });
+        try { return future.get(); }
+        catch (InterruptedException interrupted) { cancelled.set(true); future.cancel(true); throw interrupted; }
     }
 
     public void count(CountCallback callback) {

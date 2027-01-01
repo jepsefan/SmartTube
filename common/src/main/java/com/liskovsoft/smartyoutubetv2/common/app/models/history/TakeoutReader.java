@@ -15,7 +15,7 @@ final class TakeoutReader {
     private static final long MAX_EXPANDED = 256L * 1024 * 1024;
     private static final int MAX_TAG = 65536;
     private static final Pattern HREF = Pattern.compile("(?i)\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))");
-    interface Sink { void entry(String id) throws IOException; }
+    interface Sink { void entry(String id, Double progress, long recordedAt) throws IOException; }
     interface Check { void check() throws IOException; }
 
     static void read(InputStream source, String format, Sink sink, Check check) throws IOException {
@@ -55,16 +55,23 @@ final class TakeoutReader {
             json.beginArray();
             while (json.hasNext()) {
                 check.check();
-                if (json.peek() != JsonToken.BEGIN_OBJECT) { json.skipValue(); sink.entry(null); continue; }
+                if (json.peek() != JsonToken.BEGIN_OBJECT) { json.skipValue(); sink.entry(null, null, 0); continue; }
                 String url = null;
+                boolean backup = false;
+                Double progress = null;
+                long recordedAt = 0;
                 json.beginObject();
                 while (json.hasNext()) {
                     String key = json.nextName();
                     if ("titleUrl".equals(key) && json.peek() == JsonToken.STRING) url = json.nextString();
+                    else if ("smartTubeHistoryVersion".equals(key) && json.peek() == JsonToken.NUMBER) backup = json.nextInt() == 1;
+                    else if ("progress".equals(key) && json.peek() == JsonToken.NUMBER) progress = json.nextDouble();
+                    else if ("recordedAt".equals(key) && json.peek() == JsonToken.NUMBER) recordedAt = json.nextLong();
                     else json.skipValue();
                 }
                 json.endObject();
-                sink.entry(videoId(url));
+                if (progress != null && !(progress >= 90 && progress <= 100)) progress = null;
+                sink.entry(videoId(url), backup ? progress : null, backup ? recordedAt : 0);
             }
             json.endArray();
             if (json.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing JSON");
@@ -87,19 +94,19 @@ final class TakeoutReader {
                 String value = tag.toString();
                 String lower = value.toLowerCase(Locale.ROOT);
                 if (lower.startsWith("div ") && lower.contains("outer-cell")) {
-                    if (cell && !emitted) sink.entry(null);
+                    if (cell && !emitted) sink.entry(null, null, 0);
                     cell = true; emitted = false; recognized = true;
                 } else if (cell && !emitted && (lower.startsWith("a ") || lower.startsWith("a\t"))) {
                     Matcher matcher = HREF.matcher(value);
                     if (matcher.find()) {
                         String href = matcher.group(1) != null ? matcher.group(1) : matcher.group(2) != null ? matcher.group(2) : matcher.group(3);
                         String id = videoId(href.replace("&amp;", "&").replace("&#38;", "&").replace("&#x26;", "&"));
-                        if (id != null) { sink.entry(id); emitted = true; }
+                        if (id != null) { sink.entry(id, null, 0); emitted = true; }
                     }
                 }
                 check.check();
             }
-            if (cell && !emitted) sink.entry(null);
+            if (cell && !emitted) sink.entry(null, null, 0);
             if (!recognized) throw new IOException("Not a supported Takeout history HTML file");
         } else throw new IOException("Unsupported format");
     }

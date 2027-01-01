@@ -90,17 +90,22 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
         ImportResult result = new ImportResult();
         db.beginTransaction();
         try (android.database.sqlite.SQLiteStatement insert = db.compileStatement(
-                "INSERT OR IGNORE INTO history(profile,video_id,progress,watched_at) VALUES(?,?,NULL,?)")) {
+                "INSERT OR IGNORE INTO history(profile,video_id,progress,watched_at) VALUES(?,?,?,?)")) {
             long now = System.currentTimeMillis();
-            TakeoutReader.read(input, format, id -> {
+            TakeoutReader.read(input, format, (id, progress, recordedAt) -> {
                 check.check();
                 if (id == null) { result.invalid++; return; }
                 insert.clearBindings();
                 insert.bindString(1, profile);
                 insert.bindString(2, id);
-                insert.bindLong(3, now);
-                if (insert.executeInsert() == -1) result.existing++;
-                else result.added++;
+                if (progress == null) insert.bindNull(3); else insert.bindDouble(3, progress);
+                long timestamp = recordedAt > 0 && recordedAt <= now ? recordedAt : now;
+                insert.bindLong(4, timestamp);
+                if (insert.executeInsert() == -1) {
+                    result.existing++;
+                    if (progress != null) db.execSQL("UPDATE history SET progress=?, watched_at=? WHERE profile=? AND video_id=? AND (progress IS NULL OR progress < ?)",
+                            new Object[]{progress, timestamp, profile, id, progress});
+                } else result.added++;
             }, check);
             check.check();
             result.total = count(profile);
@@ -109,6 +114,30 @@ public final class LocalHistoryDatabase extends SQLiteOpenHelper {
         } finally {
             db.endTransaction();
         }
+    }
+
+    long exportProfile(String profile, java.io.OutputStream output, TakeoutReader.Check check) throws java.io.IOException {
+        android.util.JsonWriter writer = new android.util.JsonWriter(new java.io.OutputStreamWriter(output, "UTF-8"));
+        long count = 0;
+        writer.beginArray();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT video_id, progress, watched_at FROM history WHERE profile=? ORDER BY video_id", new String[]{profile})) {
+            while (cursor.moveToNext()) {
+                check.check();
+                writer.beginObject();
+                writer.name("smartTubeHistoryVersion").value(1);
+                writer.name("titleUrl").value("https://www.youtube.com/watch?v=" + cursor.getString(0));
+                writer.name("progress");
+                if (cursor.isNull(1)) writer.nullValue(); else writer.value(cursor.getDouble(1));
+                writer.name("recordedAt").value(cursor.getLong(2));
+                writer.endObject();
+                if (++count % 256 == 0) writer.flush();
+            }
+        }
+        check.check();
+        writer.endArray();
+        writer.flush();
+        return count;
     }
 
     int clearProfile(String profile) {

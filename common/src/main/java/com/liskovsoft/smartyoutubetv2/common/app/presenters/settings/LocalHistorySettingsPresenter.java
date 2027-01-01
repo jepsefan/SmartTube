@@ -23,16 +23,19 @@ public final class LocalHistorySettingsPresenter {
                     UiOptionItem.from(count < 0 ? context.getString(R.string.local_history_count_error) : String.valueOf(count)));
             presenter.appendSingleButton(UiOptionItem.from(context.getString(R.string.local_history_import),
                     option -> {
-                        if (history.isEnabled()) LocalHistoryImportDialog.show(context, history);
+                        if (history.isEnabled()) LocalHistoryImportDialog.show(presenter.getContext(), history, false);
                         else android.widget.Toast.makeText(context, R.string.local_history_import_enable_first, android.widget.Toast.LENGTH_LONG).show();
                     }));
+            presenter.appendSingleButton(UiOptionItem.from(context.getString(R.string.local_history_export),
+                    option -> LocalHistoryImportDialog.show(presenter.getContext(), history, true)));
             presenter.appendSingleButton(UiOptionItem.from(context.getString(R.string.local_history_clear),
-                    option -> confirmClear(context, history, presenter)));
+                    option -> confirmClear(presenter.getContext(), history, presenter)));
             presenter.showDialog(context.getString(R.string.local_history_title));
         });
     }
 
     private static void confirmClear(Context context, LocalHistoryRepository history, AppDialogPresenter presenter) {
+        if (LocalHistoryModal.isActive()) return;
         LocalHistoryRepository.Scope captured = history.currentScope();
         AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle(R.string.local_history_clear)
@@ -51,7 +54,7 @@ public final class LocalHistorySettingsPresenter {
                             show(context);
                         }))
                 .create();
-        dialog.show();
+        if (!LocalHistoryModal.show(dialog, null)) return;
         // D-pad defaults to Cancel, not the destructive action.
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
     }
