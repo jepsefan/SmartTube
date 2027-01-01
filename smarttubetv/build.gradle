@@ -169,8 +169,8 @@ android {
         }
         stfdroid {
             applicationId "app.smarttube.fdroid"
-            versionCode 2504
-            versionName "33.08-history6"
+            versionCode 2505
+            versionName "33.08-history7"
             minSdkVersion 21
             targetSdkVersion project.properties.compileSdkVersion
 
