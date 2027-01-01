@@ -65,7 +65,7 @@ final class TakeoutReader {
                 while (json.hasNext()) {
                     String key = json.nextName();
                     if ("titleUrl".equals(key) && json.peek() == JsonToken.STRING) url = json.nextString();
-                    else if (("STH".equals(key) || "smartTubeHistoryVersion".equals(key)) && json.peek() == JsonToken.NUMBER) backup = json.nextInt() == 1;
+                    else if (("STHV".equals(key) || "STH".equals(key) || "smartTubeHistoryVersion".equals(key)) && json.peek() == JsonToken.NUMBER) backup = json.nextInt() == 1;
                     else if ("progress".equals(key) && json.peek() == JsonToken.NUMBER) progress = json.nextDouble();
                     else if ("recordedAt".equals(key) && json.peek() == JsonToken.NUMBER) recordedAt = json.nextLong();
                     else if ("time".equals(key) && json.peek() == JsonToken.STRING) takeoutTime = TakeoutTimestamp.parseIso(json.nextString());
