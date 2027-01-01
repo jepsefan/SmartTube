@@ -93,9 +93,9 @@ public final class LocalHistoryWindow {
     public void schedule() {
         cancel();
         if (!resumed || root == null) return;
-        // Sidebar navigation: only the section that remains selected for 500 ms is processed.
+        // Sidebar navigation: only the section that remains selected for 1000 ms is processed.
         // Entering the content or moving between its rows is immediate.
-        main.postDelayed(task, root.hasFocus() ? 0 : 500);
+        main.postDelayed(task, root.hasFocus() ? 0 : 1000);
     }
 
     private void run() {
